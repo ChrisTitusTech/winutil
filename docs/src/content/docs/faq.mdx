@@ -13,6 +13,10 @@ No. Windows 10 is no longer supported by WinUtil because it reached the end of s
 
 You do not need to uninstall WinUtil. Because it runs as a PowerShell script, it is loaded into memory only while it is open. Once you close it, it is removed from memory and does not remain installed on your system.
 
+### Why is there no shortcut or Start menu entry?
+
+WinUtil isn't installed, so it doesn't add one. To open it again, run the launch command from [Getting Started](/guides/getting-started/#running-winutil) in PowerShell as Administrator. The only files it leaves behind are its logs in `%LocalAppData%\winutil\logs`.
+
 ### Is WinUtil safe to use?
 
 Yes, WinUtil is open source, and the code is publicly available on GitHub. Thousands of users run it daily. However, like any system modification tool, you should:
@@ -72,17 +76,6 @@ Try these solutions in order:
 3. **Change DNS** to Cloudflare (1.1.1.1) or Google (8.8.8.8)
 4. **Use a VPN** if GitHub is blocked in your region
 
-### I get an "Execution Policy" error. How do I fix it?
-
-Run this command first to allow script execution:
-
-```powershell
-Set-ExecutionPolicy Unrestricted -Scope Process -Force
-irm "https://christitus.com/win" | iex
-```
-
-This only affects the current PowerShell session and is safe.
-
 ## Tweaks & modifications
 
 ### I applied a tweak and now something doesn't work. What do I do?
@@ -116,7 +109,7 @@ Most tweaks persist through updates, but some may be reset by major Windows feat
 
 ### Can I create my own tweak presets?
 
-Currently, WinUtil uses predefined presets (Standard, Minimal). Custom presets aren't directly supported in the GUI, but you can script your preferred configuration.
+WinUtil's built-in presets are Standard, Minimal, and Advanced. To save your own selection, use **Export** from the gear menu or build one with the [Config Builder](/config-builder/), then run it with `-Config` as described in the [Automation Guide](/guides/automation/).
 
 ### What's the difference between Essential and Advanced tweaks?
 
@@ -131,7 +124,7 @@ WinUtil uses Windows Package Manager (WinGet) and Chocolatey to automate install
 
 ### Can I install multiple applications at once?
 
-Yes! Check the boxes for all applications you want, then click "Install Selected". They'll install sequentially.
+Yes! Check the boxes for all applications you want, then click "Install/Upgrade Applications". They'll install sequentially.
 
 ### WinGet isn't working. How do I fix it?
 
@@ -147,7 +140,7 @@ No. WinGet and Chocolatey install clean versions of applications without bundled
 
 ### Can I uninstall applications through WinUtil?
 
-WinUtil primarily focuses on installing and managing applications rather than providing a full GUI for uninstalling every program. To remove applications you can:
+Yes, for apps in WinUtil's list. Check them on the **Install** tab and click "Uninstall Applications". For other programs you can:
 
 - Use Windows Settings > Apps > Installed apps to uninstall programs.
 - Use package manager commands in PowerShell (for example `winget uninstall <package>` or `choco uninstall <package>`).
@@ -155,7 +148,7 @@ WinUtil primarily focuses on installing and managing applications rather than pr
 
 ### Will installed apps auto-update?
 
-Applications with built-in update mechanisms will auto-update. You can also update them via WinGet/Chocolatey commands or through WinUtil's "Upgrade Selected" feature.
+Applications with built-in update mechanisms will auto-update. You can also update them via WinGet/Chocolatey commands or through WinUtil's "Install/Upgrade Applications" or "Upgrade all Applications" buttons.
 
 ## Updates & maintenance
 
@@ -163,20 +156,19 @@ Applications with built-in update mechanisms will auto-update. You can also upda
 
 Generally, **no**. Security updates are important. However, you might:
 
-- Use "Security Updates Only" to avoid feature updates
-- Pause updates temporarily for stability
+- Use **Recommended** to delay feature updates while still getting security updates
 - Disable only during critical work periods
 
 ### How do I re-enable updates after disabling them?
 
 1. Open WinUtil
 2. Go to the **Updates** tab
-3. Click **Default Updates**
+3. Click **Restore Defaults** under **Windows Default**
 4. Updates will resume normally
 
-### What's the difference between "Security Updates Only" and "Disable Updates"?
+### What's the difference between "Recommended" and "Disable Updates"?
 
-- **Security Updates Only**: Installs critical security patches, blocks feature updates (major versions)
+- **Recommended**: Delays feature updates by 365 days and quality updates by 4 days, so security patches still install
 - **Disable Updates**: Blocks ALL updates including security (not recommended)
 
 ## Troubleshooting
@@ -188,11 +180,10 @@ Possible causes:
 1. **Antivirus blocking**: Add PowerShell exception
 2. **Not run as Admin**: Restart PowerShell as Administrator
 3. **Corrupted download**: Close PowerShell, reopen, try again
-4. **Windows Defender**: Allow the script
 
 ### My antivirus flags WinUtil as malicious
 
-This is a false positive. WinUtil makes system changes that antivirus programs may flag. The code is open source and audited. Add an exception if needed.
+This is a false positive. WinUtil makes system changes that antivirus programs may flag. The code is open source. Add an exception if needed.
 
 ### An application failed to install
 
@@ -224,13 +215,9 @@ If that doesn't work, use System Restore to revert to a previous state.
 
 ## Advanced topics
 
-### Can I run WinUtil on Windows Server?
-
-Yes, WinUtil works on Windows Server editions, though some features may not be applicable or may behave differently.
-
 ### Does WinUtil work with Windows LTSC?
 
-WinUtil currently targets Windows 11. Windows 10 LTSC is not supported, consistent with the Windows 10 support policy above. Some features and applications may vary by Windows 11 edition.
+Yes, Windows 11 LTSC is supported. Windows 10 LTSC is not, the same as other Windows 10 editions. Some features and applications may vary by Windows 11 edition.
 
 ### Can I use WinUtil in a corporate/enterprise environment?
 
@@ -262,20 +249,6 @@ See the [Contributing Guide](/contributing/) for details.
 
 No, WinUtil itself doesn't collect or transmit any user data. It's a local PowerShell script.
 
-### What telemetry does the Disable Telemetry tweak block?
-
-It disables:
-
-- Windows diagnostic data collection
-- Activity history tracking
-- Feedback requests
-- Usage statistics
-- Error reporting (optional)
-
-### Will removing Microsoft Store affect security updates?
-
-No, Windows security updates are independent of the Microsoft Store.
-
 ## Performance
 
 ### Will WinUtil make my PC faster?
@@ -285,22 +258,8 @@ Tweaks can improve performance by:
 - Reducing background processes
 - Disabling unnecessary services
 - Cleaning temporary files
-- Optimizing startup programs
 
 Results may vary depending on your system.
-
-### What's the best preset for gaming?
-
-Use the **Desktop** preset, then additionally apply:
-
-- Disable GameDVR
-- Ultimate Performance power plan
-- Disable full-screen optimizations (Advanced)
-- Set display for performance (Advanced)
-
-### How much RAM does WinUtil use?
-
-WinUtil itself uses about 50-100 MB while running. Once closed, it is removed from memory.
 
 ## Error messages
 
