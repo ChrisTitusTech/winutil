@@ -118,12 +118,6 @@ if ($Preset -or $Config) {
 # thread failed with. Work started from the interface goes to the worker pool through
 # Start-WinUtilJob, so neither the window nor this thread is ever blocked by it.
 
-# Opt Windows PowerShell into modern WPF border and margin rounding before either
-# the interface or the taskbar asset renderer uses WPF.
-if ($PSVersionTable.PSEdition -eq 'Desktop') {
-    [AppContext]::SetSwitch('Switch.MS.Internal.DoNotApplyLayoutRoundingToMarginsAndBorderThickness', $false)
-}
-
 $sync.UIRunspace = [runspacefactory]::CreateRunspace($Host, (New-WinUtilSessionState))
 $sync.UIRunspace.ApartmentState = "STA"
 $sync.UIRunspace.ThreadOptions = "ReuseThread"
