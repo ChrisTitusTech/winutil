@@ -1,19 +1,8 @@
 BeforeAll {
     $tweaks = Get-Content (Join-Path $PSScriptRoot '..\config\tweaks.json') -Raw | ConvertFrom-Json
     $script:windowsAI = [scriptblock]::Create($tweaks.WPFTweaksWindowsAI.InvokeScript -join "`n")
-    $commandAssignment = $script:windowsAI.Ast.Find({
-        param($node)
-        $node -is [System.Management.Automation.Language.AssignmentStatementAst] -and
-        $node.Left -is [System.Management.Automation.Language.VariableExpressionAst] -and
-        $node.Left.VariablePath.UserPath -eq 'RecallCommand'
-    }, $true)
-    $script:recallCommand = $commandAssignment.Right.Expression.ScriptBlock.GetScriptBlock()
     . (Join-Path $PSScriptRoot '..\functions\private\Invoke-WinUtilScript.ps1')
 
-    function powershell.exe {
-        param([switch]$NoProfile, [switch]$NonInteractive, [scriptblock]$Command)
-        throw "powershell.exe must be mocked: $NoProfile $NonInteractive $Command"
-    }
     function winget { throw 'winget must be mocked.' }
     function Get-AppxPackage {
         param($Name, [switch]$AllUsers)
@@ -38,7 +27,7 @@ BeforeAll {
     }
 }
 
-Describe 'Windows AI Recall host workaround' {
+Describe 'Windows AI Recall feature change' {
     BeforeEach {
         $script:savedExitCode = $global:LASTEXITCODE
         Mock Get-AppxPackage { }
@@ -47,7 +36,6 @@ Describe 'Windows AI Recall host workaround' {
         Mock Remove-AppxPackage { }
         Mock Set-Service { }
         Mock winget { $global:LASTEXITCODE = 1 }
-        Mock powershell.exe { $global:LASTEXITCODE = 0 }
         Mock Disable-WindowsOptionalFeature { [pscustomobject]@{ RestartNeeded = $false } }
         Mock Write-Host { }
         Mock Write-Warning { }
@@ -56,58 +44,36 @@ Describe 'Windows AI Recall host workaround' {
 
     AfterEach { $global:LASTEXITCODE = $script:savedExitCode }
 
-    It 'runs Recall through a noninteractive Windows PowerShell process' {
-        & $script:windowsAI
-
-        Should -Invoke powershell.exe -Times 1 -Exactly -ParameterFilter {
-            $NoProfile -and $NonInteractive -and $Command -is [scriptblock]
-        }
-        Should -Invoke Disable-WindowsOptionalFeature -Times 0 -Exactly
-        Should -Invoke Write-Host -Times 1 -Exactly -ParameterFilter { $Object -eq 'Windows AI Disabled' }
-    }
-
     It 'disables only Recall in the running OS without restarting' {
-        $output = & $script:recallCommand
+        $output = & $script:windowsAI
 
         $output | Should -BeNullOrEmpty
         Should -Invoke Disable-WindowsOptionalFeature -Times 1 -Exactly -ParameterFilter {
             $FeatureName -eq 'Recall' -and $Online -and $NoRestart -and $ErrorAction -eq 'Stop'
         }
+        Should -Invoke Write-Host -Times 1 -Exactly -ParameterFilter { $Object -eq 'Windows AI Disabled' }
     }
 
-    It 'lets a DISM failure stop the child command' {
-        Mock Disable-WindowsOptionalFeature { throw 'DISM failed' }
-
-        { & $script:recallCommand } | Should -Throw '*DISM failed*'
-    }
-
-    It 'keeps a successful child warning visible without treating it as failure' {
-        Mock powershell.exe {
-            $global:LASTEXITCODE = 0
-            'WARNING: Restart is suppressed because NoRestart is specified.'
+    It 'keeps DISM warnings visible without treating them as failures' {
+        Mock Disable-WindowsOptionalFeature {
+            Write-Warning 'Restart is suppressed because NoRestart is specified.'
         }
 
         { & $script:windowsAI } | Should -Not -Throw
 
-        Should -Invoke Write-Host -Times 1 -Exactly -ParameterFilter { $Object -like '*Restart is suppressed*' }
+        Should -Invoke Write-Warning -Times 1 -Exactly -ParameterFilter { $Message -like '*Restart is suppressed*' }
         Should -Invoke Write-Host -Times 1 -Exactly -ParameterFilter { $Object -eq 'Windows AI Disabled' }
     }
 
-    It 'reports a failed child exit with details and no success message' {
-        Mock powershell.exe {
-            $global:LASTEXITCODE = 1
-            'Class not registered'
-        }
+    It 'reports a DISM failure with details and no success message' {
+        Mock Disable-WindowsOptionalFeature { throw 'Class not registered' }
 
-        { & $script:windowsAI } | Should -Throw '*Failed to disable Recall (exit code 1): Class not registered*'
+        { & $script:windowsAI } | Should -Throw '*Failed to disable Recall: Class not registered*'
         Should -Invoke Write-Host -Times 0 -Exactly -ParameterFilter { $Object -eq 'Windows AI Disabled' }
     }
 
-    It 'reports the child failure through the existing tweak logging wrapper' {
-        Mock powershell.exe {
-            $global:LASTEXITCODE = 1
-            'DISM failed'
-        }
+    It 'reports a DISM failure through the existing tweak logging wrapper' {
+        Mock Disable-WindowsOptionalFeature { throw 'DISM failed' }
 
         Invoke-WinUtilScript -Name 'WPFTweaksWindowsAI' -ScriptBlock $script:windowsAI
 
