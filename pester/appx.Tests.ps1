@@ -13,28 +13,6 @@ BeforeAll {
     . (Join-Path $script:repoRoot "functions\public\Invoke-WPFAppxRemoval.ps1")
     . (Join-Path $script:repoRoot "functions\public\Invoke-WPFButton.ps1")
 
-    $tokens = $null
-    $parseErrors = $null
-    $provisionedSourcePath = Join-Path $script:repoRoot "functions\private\Remove-WinUtilProvisionedAPPX.ps1"
-    $provisionedSourceAst = [System.Management.Automation.Language.Parser]::ParseFile($provisionedSourcePath, [ref]$tokens, [ref]$parseErrors)
-    $ps5CommandAssignment = $provisionedSourceAst.Find({
-        param($node)
-        $node -is [System.Management.Automation.Language.AssignmentStatementAst] -and
-            $node.Left -is [System.Management.Automation.Language.VariableExpressionAst] -and
-            $node.Left.VariablePath.UserPath -eq "ps5Command"
-    }, $true)
-    $script:provisionedRemovalScriptBlock = $ps5CommandAssignment.Right.Expression.ScriptBlock.GetScriptBlock()
-
-    $installSourcePath = Join-Path $script:repoRoot "functions\private\Install-WinUtilAPPX.ps1"
-    $installSourceAst = [System.Management.Automation.Language.Parser]::ParseFile($installSourcePath, [ref]$tokens, [ref]$parseErrors)
-    $installCommandAssignment = $installSourceAst.Find({
-        param($node)
-        $node -is [System.Management.Automation.Language.AssignmentStatementAst] -and
-            $node.Left -is [System.Management.Automation.Language.VariableExpressionAst] -and
-            $node.Left.VariablePath.UserPath -eq "ps5Command"
-    }, $true)
-    $script:appxInstallScriptBlock = $installCommandAssignment.Right.Expression.ScriptBlock.GetScriptBlock()
-
     function Write-WinUtilLog {
         param($Message, $Level, $Component)
     }
@@ -53,7 +31,6 @@ BeforeAll {
     function Invoke-WPFUIThread {
         param([scriptblock]$ScriptBlock, [hashtable]$Parameters, [switch]$Async)
     }
-    function powershell.exe { }
     function Get-AppxPackage {
         param($Name, [switch]$AllUsers, $ErrorAction)
     }
@@ -73,9 +50,6 @@ BeforeAll {
             $ErrorAction
         )
         process { }
-    }
-    function Remove-WinUtilProvisionedAPPX {
-        param($PackageList)
     }
     function Get-AppxProvisionedPackage {
         param([switch]$Online, $ErrorAction)
@@ -108,25 +82,22 @@ BeforeAll {
 Describe "Get-WinUtilInstalledAPPX" {
     BeforeEach {
         Mock Write-WinUtilLog { }
-        Mock powershell.exe {
-            $global:LASTEXITCODE = 0
-            @("Example.One", "Example.Two")
+        Mock Get-AppxPackage {
+            [pscustomobject]@{ Name = "Example.One" }
+            [pscustomobject]@{ Name = "Example.Two" }
         }
     }
 
-    It "queries installed package names through Windows PowerShell" {
+    It "queries installed package names for all users" {
         $result = Get-WinUtilInstalledAPPX
 
         $result | Should -Be @("Example.One", "Example.Two")
-        Should -Invoke -CommandName powershell.exe -Times 1 -Exactly
+        Should -Invoke -CommandName Get-AppxPackage -Times 1 -Exactly -ParameterFilter { $AllUsers -eq $true }
         Should -Invoke -CommandName Write-WinUtilLog -Times 0 -Exactly
     }
 
     It "logs query failures and returns no package names" {
-        Mock powershell.exe {
-            $global:LASTEXITCODE = 1
-            "AppX query failed"
-        }
+        Mock Get-AppxPackage { throw "AppX query failed" }
 
         $result = @(Get-WinUtilInstalledAPPX)
 
@@ -144,10 +115,15 @@ Describe "Install-WinUtilAPPX" {
         Mock Write-WinUtilLog { }
         Mock Install-WinUtilWinget { }
         Mock Install-WinUtilProgramWinget { }
-        Mock powershell.exe {
-            $global:LASTEXITCODE = 0
-            "C:\Program Files\WindowsApps\Example.Package\AppxManifest.xml"
+        Mock Get-AppxPackage {
+            [pscustomobject]@{
+                InstallLocation = "C:\Program Files\WindowsApps\Example.Package"
+                Version = [version]"2.0.0.0"
+            }
         }
+        Mock Get-AppxProvisionedPackage { }
+        Mock Test-Path { $LiteralPath -eq "C:\Program Files\WindowsApps\Example.Package\AppxManifest.xml" }
+        Mock Add-AppxPackage { }
     }
 
     It "uses a local manifest without contacting the Microsoft Store" {
@@ -155,6 +131,10 @@ Describe "Install-WinUtilAPPX" {
 
         $result.Outcome | Should -Be "Succeeded"
         $result.Manager | Should -Be "appx"
+        Should -Invoke -CommandName Add-AppxPackage -Times 1 -Exactly -ParameterFilter {
+            $Register -eq "C:\Program Files\WindowsApps\Example.Package\AppxManifest.xml" -and
+                $DisableDevelopmentMode -eq $true
+        }
         Should -Invoke -CommandName Install-WinUtilWinget -Times 0 -Exactly
         Should -Invoke -CommandName Install-WinUtilProgramWinget -Times 0 -Exactly
         Should -Invoke -CommandName Write-WinUtilLog -Times 1 -Exactly -ParameterFilter {
@@ -164,7 +144,7 @@ Describe "Install-WinUtilAPPX" {
     }
 
     It "falls back to the Microsoft Store when no local manifest is available" {
-        Mock powershell.exe { $global:LASTEXITCODE = 0 }
+        Mock Get-AppxPackage { }
 
         Install-WinUtilAPPX -Name "Example.Package" -StoreId "9EXAMPLE1234"
 
@@ -175,7 +155,7 @@ Describe "Install-WinUtilAPPX" {
     }
 
     It "does not return WinGet bootstrap output as a package result" {
-        Mock powershell.exe { $global:LASTEXITCODE = 0 }
+        Mock Get-AppxPackage { }
         Mock Install-WinUtilWinget { [pscustomobject]@{ Provider = "NuGet" } }
         Mock Install-WinUtilProgramWinget {
             [pscustomobject]@{ Package = "msstore:9EXAMPLE1234"; Outcome = "Skipped" }
@@ -189,10 +169,7 @@ Describe "Install-WinUtilAPPX" {
     }
 
     It "logs local registration failures before using the Microsoft Store" {
-        Mock powershell.exe {
-            $global:LASTEXITCODE = 1
-            "Registration failed"
-        }
+        Mock Add-AppxPackage { throw "Registration failed" }
 
         Install-WinUtilAPPX -Name "Example.Package" -StoreId "9EXAMPLE1234"
 
@@ -205,7 +182,7 @@ Describe "Install-WinUtilAPPX" {
     }
 
     It "returns a failed result when neither install method is available" {
-        Mock powershell.exe { $global:LASTEXITCODE = 0 }
+        Mock Get-AppxPackage { }
 
         $result = @(Install-WinUtilAPPX -Name "Example.Package")
 
@@ -221,21 +198,19 @@ Describe "Install-WinUtilAPPX" {
         }
     }
 
-    It "registers an installed package manifest through Windows PowerShell" {
-        Mock Get-AppxPackage {
+    It "registers a provisioned manifest when there is no installed package" {
+        Mock Get-AppxPackage { }
+        Mock Get-AppxProvisionedPackage {
             [pscustomobject]@{
+                DisplayName = "Example.Package"
                 InstallLocation = "C:\Program Files\WindowsApps\Example.Package"
-                Version = [version]"2.0.0.0"
             }
         }
-        Mock Get-AppxProvisionedPackage { }
-        Mock Test-Path { $LiteralPath -eq "C:\Program Files\WindowsApps\Example.Package\AppxManifest.xml" }
-        Mock Add-AppxPackage { }
 
-        $result = & $script:appxInstallScriptBlock "Example.Package"
+        $result = Install-WinUtilAPPX -Name "Example.Package"
 
-        $result | Should -Be "C:\Program Files\WindowsApps\Example.Package\AppxManifest.xml"
-        Should -Invoke -CommandName Get-AppxPackage -Times 1 -Exactly
+        $result.Outcome | Should -Be "Succeeded"
+        Should -Invoke -CommandName Get-AppxProvisionedPackage -Times 1 -Exactly -ParameterFilter { $Online }
         Should -Invoke -CommandName Add-AppxPackage -Times 1 -Exactly
     }
 }
@@ -269,7 +244,7 @@ Describe "Get installed AppX selection" {
         Remove-Variable -Name sync -Scope Script -ErrorAction SilentlyContinue
     }
 
-    It "selects configured packages returned by the compatibility-safe query" {
+    It "selects configured packages returned by the installed package query" {
         Invoke-WPFButton -Button "WPFGetInstalledAppx"
 
         Should -Invoke -CommandName Start-WinUtilJob -Times 1 -Exactly -ParameterFilter {
@@ -334,6 +309,7 @@ Describe "Remove-WinUtilAPPX" {
 
 Describe "Remove-WinUtilProvisionedAPPX" {
     BeforeEach {
+        Mock Write-WinUtilLog { }
         Mock Get-AppxProvisionedPackage {
             @(
                 [pscustomobject]@{ DisplayName = "Example.One"; PackageName = "Example.One_1.0" }
@@ -344,7 +320,7 @@ Describe "Remove-WinUtilProvisionedAPPX" {
     }
 
     It "queries provisioned packages once for all selected package names" {
-        & $script:provisionedRemovalScriptBlock "Example.One" "Example.Two"
+        Remove-WinUtilProvisionedAPPX -PackageList @("Example.One", "Example.Two")
 
         Should -Invoke -CommandName Get-AppxProvisionedPackage -Times 1 -Exactly -ParameterFilter {
             $Online -eq $true
@@ -357,24 +333,31 @@ Describe "Remove-WinUtilProvisionedAPPX" {
         }
     }
 
-    It "surfaces provisioned package removal failures from the child process" {
-        Mock Remove-AppxProvisionedPackage { throw "DISM failed" }
+    It "logs removal failures and attempts every selected package" {
+        Mock Remove-AppxProvisionedPackage { throw "DISM failed" } -ParameterFilter { $PackageName -eq "Example.One_1.0" }
 
-        { & $script:provisionedRemovalScriptBlock "Example.One" } |
+        { Remove-WinUtilProvisionedAPPX -PackageList @("Example.One", "Example.Two") } |
             Should -Throw "*Failed to remove provisioned AppX package Example.One_1.0: DISM failed*"
         Should -Invoke -CommandName Remove-AppxProvisionedPackage -Times 1 -Exactly -ParameterFilter {
             $PackageName -eq "Example.One_1.0" -and
                 $Online -eq $true -and
                 $ErrorAction -eq "Stop"
         }
+        Should -Invoke -CommandName Remove-AppxProvisionedPackage -Times 1 -Exactly -ParameterFilter { $PackageName -eq "Example.Two_1.0" }
+        Should -Invoke -CommandName Write-WinUtilLog -Times 1 -Exactly -ParameterFilter {
+            $Level -eq "ERROR" -and $Message -like "AppX provisioned package removal failed:*DISM failed"
+        }
     }
 
-    It "throws after logging child process failures" {
-        $source = Get-Content -Path $provisionedSourcePath -Raw
+    It "reports a provisioned package query failure without attempting removal" {
+        Mock Get-AppxProvisionedPackage { throw "DISM query failed" }
 
-        $source | Should -Match '\$removalOutput = powershell\.exe .* 2>&1'
-        $source | Should -Match 'Write-WinUtilLog -Level "ERROR" -Component "AppX" -Message \$errorMessage'
-        $source | Should -Match '(?s)AppX provisioned package removal failed:.*WinUtilErrorReported.*throw \$exception.*AppX provisioned package removal completed\.'
+        { Remove-WinUtilProvisionedAPPX -PackageList @("Example.One") } |
+            Should -Throw "*Failed to list provisioned AppX packages: DISM query failed*"
+        Should -Invoke -CommandName Remove-AppxProvisionedPackage -Times 0 -Exactly
+        Should -Invoke -CommandName Write-WinUtilLog -Times 1 -Exactly -ParameterFilter {
+            $Level -eq "ERROR" -and $Message -like "*DISM query failed"
+        }
     }
 }
 

@@ -20,13 +20,11 @@ function Install-WinUtilAPPX {
 
     Write-WinUtilLog -Component "AppX" -Message "Installing AppX package: $Name"
 
-    # AppX and DISM cmdlets are more reliable in Windows PowerShell 5.1. Query both installed and
-    # provisioned package metadata because either can expose a local manifest that can be registered.
-    $ps5Command = {
-        $packageName = $args[0]
+    # Either the installed or the provisioned package can expose a local manifest.
+    try {
         $manifestPaths = [System.Collections.Generic.List[string]]::new()
 
-        Get-AppxPackage -AllUsers -Name $packageName -ErrorAction SilentlyContinue |
+        Get-AppxPackage -AllUsers -Name $Name -ErrorAction SilentlyContinue |
             Sort-Object -Property Version -Descending |
             ForEach-Object {
                 if (-not [string]::IsNullOrWhiteSpace($_.InstallLocation)) {
@@ -35,7 +33,7 @@ function Install-WinUtilAPPX {
             }
 
         Get-AppxProvisionedPackage -Online -ErrorAction SilentlyContinue |
-            Where-Object DisplayName -EQ $packageName |
+            Where-Object DisplayName -EQ $Name |
             ForEach-Object {
                 if (-not [string]::IsNullOrWhiteSpace($_.InstallLocation)) {
                     $manifestPaths.Add((Join-Path $_.InstallLocation "AppxManifest.xml"))
@@ -48,15 +46,7 @@ function Install-WinUtilAPPX {
             Select-Object -First 1
 
         if ($null -ne $manifestPath) {
-            Add-AppxPackage -Register $manifestPath -DisableDevelopmentMode -ErrorAction Stop
-            Write-Output $manifestPath
-        }
-    }
-
-    $manifestOutput = powershell.exe -NoProfile -NonInteractive -Command $ps5Command -args $Name 2>&1
-    if ($LASTEXITCODE -eq 0 -and $null -ne $manifestOutput) {
-        $manifestPath = ($manifestOutput | Select-Object -Last 1).ToString().Trim()
-        if (-not [string]::IsNullOrWhiteSpace($manifestPath)) {
+            Add-AppxPackage -Register $manifestPath -DisableDevelopmentMode -ErrorAction Stop | Out-Null
             Write-WinUtilLog -Component "AppX" -Message "Registered local AppX manifest for $Name`: $manifestPath"
             return [pscustomobject]@{
                 Package = $Name
@@ -67,11 +57,8 @@ function Install-WinUtilAPPX {
                 Detail = "registered local manifest"
             }
         }
-    }
-
-    if ($LASTEXITCODE -ne 0) {
-        $failureDetails = ($manifestOutput | Out-String).Trim()
-        Write-WinUtilLog -Level "WARN" -Component "AppX" -Message "Local AppX registration failed for $Name`: $failureDetails"
+    } catch {
+        Write-WinUtilLog -Level "WARN" -Component "AppX" -Message "Local AppX registration failed for $Name`: $($_.Exception.Message)"
     }
 
     if ([string]::IsNullOrWhiteSpace($StoreId)) {
