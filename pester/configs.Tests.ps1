@@ -309,6 +309,28 @@ Describe "Tweaks config" {
         $undo | Should -Match "StartType -eq 'Automatic'"
     }
 
+    It "disables the Fax service through the service schema with a guarded stop and no start on undo" -TestCases $testCase {
+        param([string]$Path)
+
+        $tweaks = Get-Content -Path $Path -Raw | ConvertFrom-Json
+        $tweak = $tweaks.WPFTweaksDisableFax
+
+        $tweak | Should -Not -BeNullOrEmpty
+        $tweak.category | Should -Be "z__Advanced Tweaks - CAUTION"
+
+        $fax = @($tweak.service | Where-Object Name -eq "Fax")
+        $fax | Should -HaveCount 1
+        $fax[0].StartupType | Should -Be "Disabled"
+        $fax[0].OriginalType | Should -Be "Manual"
+
+        # Fax is a demand-start service, so undo only restores Manual and does not start it (#5274)
+        $invoke = @($tweak.InvokeScript) -join "`n"
+        $invoke | Should -Match 'Get-Service.*Fax'
+        $invoke | Should -Match 'Stop-Service.*Fax'
+        $invoke | Should -Match "StartType -eq 'Disabled'"
+        $tweak.UndoScript | Should -BeNullOrEmpty
+    }
+
     It "keeps the location service disabled" -TestCases $testCase {
         param([string]$Path)
 
