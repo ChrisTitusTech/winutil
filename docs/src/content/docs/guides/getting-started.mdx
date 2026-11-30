@@ -27,6 +27,8 @@ Windows 10 is not supported by WinUtil. Windows 10 reached the end of support on
 
 WinUtil doesn't require traditional installation. It runs directly from PowerShell as a script.
 
+WinUtil prefers PowerShell 7 from PATH when it requests administrator access. If that PowerShell is the Microsoft Store edition, WinUtil copies the installed runtime before the prompt and elevates the copy directly. If WinUtil starts in an already elevated Store session, it makes the copy and launches it in the same console. Both paths use local files.
+
 ### Step 1: Open PowerShell as Administrator
 
 There are several ways to open PowerShell with admin rights:

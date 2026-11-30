@@ -67,6 +67,7 @@ Because the final script is concatenated, code cannot rely on runtime module imp
 ## Runtime Model
 
 - WinUtil runs in PowerShell on Windows and uses WPF for the UI.
+- When elevating, the startup script prefers PowerShell 7 on PATH and falls back to Windows PowerShell. If the selected PowerShell is a Store installation, the bootstrap stages a copy before elevation and elevates the copy directly. A session already elevated in packaged PowerShell 7 uses the same staging path to start an unpackaged child.
 - Shared mutable state is stored in `$sync`, including configs, UI element references, runspace state, selections, and progress.
 - Long-running operations use runspaces or existing async patterns so the UI remains responsive.
 - User actions that opt into the job queue run one at a time with their selected inputs. Queued work can be reordered or cancelled, pauses during close confirmation, and is discarded when the window closes. ISO and USB jobs still refuse to queue.
