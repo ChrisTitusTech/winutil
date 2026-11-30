@@ -69,11 +69,25 @@ Describe 'Fax service apply and undo' {
         $script:faxService.Status | Should -Be 'Running'
     }
 
-    It 'skips a machine without the Fax service' {
-        # Windows Fax and Scan is an optional feature, so many Windows 11 installs have no Fax service
-        Mock Get-Service { $null }
-        { & ([scriptblock]::Create($script:faxTweaks.WPFTweaksDisableFax.InvokeScript -join "`n")) } | Should -Not -Throw
+    It 'skips a machine without the Fax service on apply and undo' {
+        # Windows Fax and Scan is an optional feature, so a PC without it has no Fax service
+        Mock Get-Service {
+            $exception = [Microsoft.PowerShell.Commands.ServiceCommandException]::new("Cannot find any service with service name '$Name'.")
+            throw [System.Management.Automation.ErrorRecord]::new(
+                $exception,
+                'NoServiceFoundForGivenName,Microsoft.PowerShell.Commands.GetServiceCommand',
+                [System.Management.Automation.ErrorCategory]::ObjectNotFound,
+                $Name
+            )
+        } -ParameterFilter { $Name -eq 'Fax' -and $ErrorAction -eq 'Stop' }
+        Mock Get-Service { $null } -ParameterFilter { $Name -eq 'Fax' -and $ErrorAction -eq 'SilentlyContinue' }
+
+        { Invoke-WinUtilTweaks -CheckBox 'WPFTweaksDisableFax' } | Should -Not -Throw
+        { Invoke-WinUtilTweaks -CheckBox 'WPFTweaksDisableFax' -undo $true } | Should -Not -Throw
+        Should -Invoke Set-WinUtilService -Times 0 -Exactly
         Should -Invoke Stop-Service -Times 0 -Exactly
+        Should -Invoke Start-Service -Times 0 -Exactly
+        Should -Invoke Write-Warning -Times 2 -Exactly -ParameterFilter { $Message -eq 'Service Fax was not found.' }
     }
 
     It 'propagates a stop failure from the configured script' {
