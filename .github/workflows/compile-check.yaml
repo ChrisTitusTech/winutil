@@ -8,12 +8,17 @@ on:
   workflow_dispatch: # Manual trigger added
   workflow_call: # Allow other Actions to call this workflow
 
+permissions:
+  contents: read
+
 jobs:
   Compile-and-Check:
     runs-on: windows-latest
     steps:
     - name: Checkout Sources
-      uses: actions/checkout@v7
+      uses: actions/checkout@v7.0.1
+      with:
+        persist-credentials: false
 
     - name: Compile and Syntax check winutil.ps1
       shell: pwsh

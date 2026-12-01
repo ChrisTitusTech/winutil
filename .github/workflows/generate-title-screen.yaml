@@ -24,7 +24,7 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@v7.0.1
         with:
           ref: main
           persist-credentials: false
@@ -150,7 +150,7 @@ jobs:
 
       - name: Create title-screen update pull request
         id: cpr
-        uses: peter-evans/create-pull-request@v8
+        uses: peter-evans/create-pull-request@v8.1.3
         with:
           token: ${{ secrets.AUTO_MERGE }}
           add-paths: docs/src/assets/branding/title-screen.png
@@ -186,7 +186,7 @@ jobs:
 
       - name: Upload failure diagnostics
         if: failure()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: winutil-title-screen-failure-${{ github.run_number }}
           path: |

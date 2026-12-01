@@ -14,7 +14,7 @@ jobs:
       contents: none
     steps:
       - name: Process issue command
-        uses: actions/github-script@v9
+        uses: actions/github-script@v9.0.0
         with:
           script: |
             const trustedUsers = [

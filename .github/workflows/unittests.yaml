@@ -3,12 +3,17 @@ name: Unit Tests
 on:
   push:
 
+permissions:
+  contents: read
+
 jobs:
   lint:
     name: PS Script Analyzer
     runs-on: ubuntu-latest
     steps:
-    - uses: actions/checkout@v7
+    - uses: actions/checkout@v7.0.1
+      with:
+        persist-credentials: false
     - name: Test discussion closing
       run: node --test .github/tests/close-discussion.test.cjs
     - name: Install PSScriptAnalyzer
@@ -32,7 +37,9 @@ jobs:
 
     steps:
     - name: Checkout code
-      uses: actions/checkout@v7
+      uses: actions/checkout@v7.0.1
+      with:
+        persist-credentials: false
 
     - name: Test PR labeling
       run: node --test .github/tests/label-pr.test.cjs
