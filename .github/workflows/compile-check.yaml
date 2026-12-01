@@ -17,6 +17,8 @@ jobs:
     steps:
     - name: Checkout Sources
       uses: actions/checkout@v7
+      with:
+        persist-credentials: false
 
     - name: Compile and Syntax check winutil.ps1
       shell: pwsh
