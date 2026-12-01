@@ -3,6 +3,9 @@ name: Unit Tests
 on:
   push:
 
+permissions:
+  contents: read
+
 jobs:
   lint:
     name: PS Script Analyzer

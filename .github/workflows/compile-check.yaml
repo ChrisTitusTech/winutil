@@ -8,6 +8,9 @@ on:
   workflow_dispatch: # Manual trigger added
   workflow_call: # Allow other Actions to call this workflow
 
+permissions:
+  contents: read
+
 jobs:
   Compile-and-Check:
     runs-on: windows-latest
