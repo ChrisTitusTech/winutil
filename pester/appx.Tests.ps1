@@ -305,6 +305,29 @@ Describe "Remove-WinUtilAPPX" {
                 $Message -eq "Failed to remove AppX package *Example.Package*.FullName: Removal failed"
         }
     }
+
+    It "reuses the inventory and can retry a failed removal for overlapping patterns" {
+        $installed = @{
+            "Example.One.FullName" = [pscustomobject]@{ Name = "Example.One"; PackageFullName = "Example.One.FullName" }
+            "Example.Two.FullName" = [pscustomobject]@{ Name = "Example.Two"; PackageFullName = "Example.Two.FullName" }
+        }
+        Mock Remove-AppxPackage { throw "Removal failed" } -ParameterFilter { $Package -eq "Example.Two.FullName" }
+
+        Remove-WinUtilAPPX -Name "Example" -InstalledPackages $installed
+        Remove-WinUtilAPPX -Name "example.*" -InstalledPackages $installed
+
+        Should -Invoke -CommandName Get-AppxPackage -Times 0 -Exactly
+        Should -Invoke -CommandName Remove-AppxPackage -Times 1 -Exactly -ParameterFilter { $Package -eq "Example.One.FullName" }
+        Should -Invoke -CommandName Remove-AppxPackage -Times 2 -Exactly -ParameterFilter { $Package -eq "Example.Two.FullName" }
+        $installed.Keys | Should -Be "Example.Two.FullName"
+    }
+
+    It "does not query Windows again when a supplied inventory is empty" {
+        Remove-WinUtilAPPX -Name "Example.Package" -InstalledPackages @{}
+
+        Should -Invoke -CommandName Get-AppxPackage -Times 0 -Exactly
+        Should -Invoke -CommandName Remove-AppxPackage -Times 0 -Exactly
+    }
 }
 
 Describe "Remove-WinUtilProvisionedAPPX" {
@@ -555,9 +578,11 @@ Describe "Invoke-WPFAppxRemoval" {
         Mock Stop-Process { }
         Mock Set-ItemProperty { }
         Mock Get-AppxPackage {
-            [pscustomobject]@{
-                Name = $Name
-                PackageFullName = "$Name.FullName"
+            foreach ($app in $script:apps.Values) {
+                [pscustomobject]@{
+                    Name = $app.PackageId
+                    PackageFullName = "$($app.PackageId).FullName"
+                }
             }
         }
         Mock Remove-AppxPackage { }
@@ -618,10 +643,10 @@ Describe "Invoke-WPFAppxRemoval" {
         & $script:capturedAppxRemovalScriptBlock @jobParameters
 
         Should -Invoke -CommandName Get-AppxPackage -Times 1 -Exactly -ParameterFilter {
-            $Name -eq "*Example.Package*" -and $AllUsers -eq $true
+            -not $Name -and $AllUsers -eq $true
         }
         Should -Invoke -CommandName Remove-AppxPackage -Times 1 -Exactly -ParameterFilter {
-            $Package -eq "*Example.Package*.FullName"
+            $Package -eq "Example.Package.FullName"
         }
         Should -Invoke -CommandName Remove-WinUtilProvisionedAPPX -Times 1 -Exactly -ParameterFilter {
             $PackageList.Count -eq 1 -and $PackageList[0] -eq "Example.Package"
@@ -635,6 +660,42 @@ Describe "Invoke-WPFAppxRemoval" {
         Should -Invoke -CommandName Step-WinUtilJob -Times 1 -Exactly -ParameterFilter {
             $Status -eq "Removing provisioned AppX packages" -and $Percent -eq 90
         }
+    }
+
+    It "deduplicates installed records and queries once for multiple selections" {
+        $script:sync.selectedAppx.Add("WPFAppxExample")
+        $script:sync.selectedAppx.Add("WPFAppxMicrosoft_WindowsNotepad")
+        $script:sync.configs.appxHashtable = $script:apps
+        Mock Get-AppxPackage {
+            [pscustomobject]@{ Name = "Example.Package"; PackageFullName = "Example.Package.FullName" }
+            [pscustomobject]@{ Name = "Example.Package"; PackageFullName = "Example.Package.FullName" }
+            [pscustomobject]@{ Name = "Microsoft.WindowsNotepad"; PackageFullName = "Microsoft.WindowsNotepad.FullName" }
+            [pscustomobject]@{ Name = "Unselected.Package"; PackageFullName = "Unselected.Package.FullName" }
+        }
+
+        Invoke-WPFAppxRemoval
+        Should -Invoke -CommandName Get-AppxPackage -Times 0 -Exactly
+        $jobParameters = $script:capturedAppxRemovalParameters
+        & $script:capturedAppxRemovalScriptBlock @jobParameters
+
+        Should -Invoke -CommandName Get-AppxPackage -Times 1 -Exactly
+        Should -Invoke -CommandName Get-AppxPackage -Times 1 -Exactly -ParameterFilter { $AllUsers -and -not $Name }
+        Should -Invoke -CommandName Remove-AppxPackage -Times 2 -Exactly
+        Should -Invoke -CommandName Remove-AppxPackage -Times 1 -Exactly -ParameterFilter { $Package -eq "Example.Package.FullName" }
+        Should -Invoke -CommandName Remove-AppxPackage -Times 1 -Exactly -ParameterFilter { $Package -eq "Microsoft.WindowsNotepad.FullName" }
+    }
+
+    It "reports inventory lookup failure before starting removals" {
+        $script:sync.selectedAppx.Add("WPFAppxExample")
+        $script:sync.configs.appxHashtable = $script:apps
+        Mock Get-AppxPackage { throw "AppX lookup failed" }
+
+        Invoke-WPFAppxRemoval
+        $jobParameters = $script:capturedAppxRemovalParameters
+
+        { & $script:capturedAppxRemovalScriptBlock @jobParameters } | Should -Throw '*AppX lookup failed*'
+        Should -Invoke -CommandName Remove-AppxPackage -Times 0 -Exactly
+        Should -Invoke -CommandName Remove-WinUtilProvisionedAPPX -Times 0 -Exactly
     }
 
     It "lets a removal failure surface so the job layer can handle it" {

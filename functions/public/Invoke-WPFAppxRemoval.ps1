@@ -21,6 +21,11 @@ function Invoke-WPFAppxRemoval {
         $packageList = [System.Collections.Generic.List[string]]::new()
         Write-WinUtilLog -Component "AppX" -Message "Starting AppX removal for $total selected package(s)."
 
+        $installedPackages = @{}
+        Get-AppxPackage -AllUsers -ErrorAction Stop | ForEach-Object {
+            $installedPackages[$_.PackageFullName] = $_
+        }
+
         for ($index = 0; $index -lt $total; $index++) {
             $key = $Selected[$index]
             $app = $Apps[$key]
@@ -44,7 +49,7 @@ function Invoke-WPFAppxRemoval {
 
             Write-Host "Removing $($app.Content)"
             Write-WinUtilLog -Component "AppX" -Message "Removing $($app.Content) ($($app.PackageId))."
-            Remove-WinUtilAPPX -Name $app.PackageId
+            Remove-WinUtilAPPX -Name $app.PackageId -InstalledPackages $installedPackages
             $packageList.Add($app.PackageId)
 
             if ($key -eq "WPFAppxMSTeams") {
