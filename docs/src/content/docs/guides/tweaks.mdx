@@ -77,6 +77,8 @@ Essential Tweaks are the safest starting point for most systems. They focus on l
 
 **Windows Search Indexing - Disable** stops the Windows Search service and sets it to Disabled. That lowers background disk activity on mechanical drives, but file searches in Explorer and the Start menu become noticeably slower because Windows no longer maintains a search index. Apply changes the startup type only while it is still the default Automatic, and undo restores Automatic only while it is still Disabled; the service is stopped only while it is Disabled and started only while it is Automatic. A startup type changed elsewhere, such as Manual, is left alone and logged as a warning.
 
+**Fax Service - Disable** stops the Fax service and sets it to Disabled, so Windows Fax and Scan can no longer send or receive faxes. Apply changes the startup type only while it is still the default Manual, and undo restores Manual only while it is still Disabled. Undo does not start the service, because Windows starts it on demand. Windows Fax and Scan is an optional feature, and on a PC without it the tweak logs that the service was not found and changes nothing.
+
 Advanced Tweaks are for users who understand the side effects of deeper Windows changes. Create a restore point first, review each item, and avoid treating the full advanced list as a one-click baseline.
 
 **Windows AI - Disable And Remove** runs the Recall feature change through Windows PowerShell 5.1 to avoid DISM hangs and COM errors in Microsoft Store PowerShell 7. It suppresses automatic restarts and reports failures in the tweak log.
