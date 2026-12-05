@@ -306,6 +306,13 @@ function Get-WinUtilStoreRuntimePath {
 
     if ($directory -ne $aliases -and -not $isFamilyAlias -and -not $isPackagePath) { return }
 
+    if (Test-WinUtilPackagedProcess) {
+        # A packaged PowerShell already owns the runtime about to be copied. Reading it from the
+        # AppX catalog can need the Windows PowerShell compatibility host, which is what goes
+        # away when 5.1 is removed as a feature on demand.
+        return $PSHOME
+    }
+
     $packages = @(Get-AppxPackage -Name "Microsoft.PowerShell*" -ErrorAction Stop | Where-Object {
         $_.PackageFamilyName -in $families -and $_.InstallLocation -and
             ($directory -eq $aliases -or $_.PackageFamilyName -eq $folder -or $_.InstallLocation -eq $directory)

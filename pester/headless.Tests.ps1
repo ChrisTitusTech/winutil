@@ -54,6 +54,12 @@ BeforeAll {
             $node.Name -eq "New-WinUtilStagedRuntimeCommand"
     }, $true).Extent.Text
 
+    $script:packagedProcessFunction = $startAst.Find({
+        param($node)
+        $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and
+            $node.Name -eq "Test-WinUtilPackagedProcess"
+    }, $true).Extent.Text
+
     . (Join-Path $script:functionRoot "private\Update-WinUtilSelections.ps1")
     . (Join-Path $script:functionRoot "public\Invoke-WPFImpex.ps1")
 
@@ -144,6 +150,8 @@ Describe "Headless entry point" {
 
     It "chooses the registered runtime for the selected Store alias" {
         . ([scriptblock]::Create($script:storeRuntimeFunction))
+        . ([scriptblock]::Create($script:packagedProcessFunction))
+        Mock Test-WinUtilPackagedProcess { $false }
         Mock Get-AppxPackage {
             @(
                 @{ PackageFamilyName = 'Microsoft.PowerShell_8wekyb3d8bbwe'; InstallLocation = 'C:\stable' }
@@ -156,6 +164,17 @@ Describe "Headless entry point" {
         Get-WinUtilStoreRuntimePath (Join-Path $aliases 'Microsoft.PowerShellPreview_8wekyb3d8bbwe\pwsh.exe') | Should -Be 'C:\preview'
         { Get-WinUtilStoreRuntimePath (Join-Path $aliases 'pwsh.exe') } | Should -Throw '*Could not resolve the Store PowerShell runtime*'
         Get-WinUtilStoreRuntimePath 'C:\standalone\pwsh.exe' | Should -BeNullOrEmpty
+    }
+
+    It "copies the running package instead of asking the AppX catalog" {
+        . ([scriptblock]::Create($script:storeRuntimeFunction))
+        . ([scriptblock]::Create($script:packagedProcessFunction))
+        Mock Test-WinUtilPackagedProcess { $true }
+        Mock Get-AppxPackage { throw 'The Windows PowerShell compatibility host is unavailable.' }
+        $aliases = Join-Path ([Environment]::GetFolderPath("LocalApplicationData")) "Microsoft\WindowsApps"
+
+        Get-WinUtilStoreRuntimePath (Join-Path $aliases 'pwsh.exe') | Should -Be $PSHOME
+        Should -Invoke Get-AppxPackage -Times 0 -Exactly
     }
 
     It "chooses the same launch target when unelevated in either PowerShell edition" {
