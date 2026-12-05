@@ -171,6 +171,89 @@ if (`$launch.Headless) { `$env:WINUTIL_HEADLESS_CHILD = '1' }
     return [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($bootstrap))
 }
 
+function New-WinUtilStagedRuntimeCommand {
+    <#
+        .SYNOPSIS
+            Encodes the elevated bootstrap that stages the unpackaged runtime copy
+    #>
+    param(
+        [string]$ScriptPath,
+        [string]$PayloadPath,
+        [hashtable]$Parameters = @{},
+        [string]$ErrorPath
+    )
+
+    $launchData = @{
+        ScriptPath = $ScriptPath
+        PayloadPath = $PayloadPath
+        Parameters = $Parameters
+        ErrorPath = $ErrorPath
+    }
+    $serializedLaunch = [System.Management.Automation.PSSerializer]::Serialize($launchData)
+    $launchPayload = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($serializedLaunch))
+
+    # Only base64 is embedded in executable text; every path and parameter reaches the elevated
+    # child as deserialized data. The child copies its own runtime out of the package directory,
+    # so nothing it runs as Administrator was writable by the caller after elevation.
+    $bootstrap = @"
+`$launchXml = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('$launchPayload'))
+`$launch = [System.Management.Automation.PSSerializer]::Deserialize(`$launchXml)
+`$runtimeDirectory = `$null
+`$childExitCode = 1
+try {
+    `$runtimeRoot = [Environment]::GetFolderPath([Environment+SpecialFolder]::ProgramFiles)
+    if (-not `$runtimeRoot) { throw "Could not locate a directory for the PowerShell copy." }
+    `$runtimeRoot = (Resolve-Path -LiteralPath `$runtimeRoot -ErrorAction Stop).ProviderPath
+    `$runtimePath = Join-Path `$runtimeRoot ("WinUtil-PowerShell-" + [guid]::NewGuid().ToString("N"))
+    `$runtimeDirectory = New-Item -Path `$runtimePath -ItemType Directory -ErrorAction Stop
+
+    `$robocopy = Join-Path ([Environment]::SystemDirectory) "robocopy.exe"
+    `$packageDirectory = Join-Path `$PSHOME "AppxMetadata"
+    `$packageFiles = "AppxManifest.xml", "AppxBlockMap.xml", "AppxSignature.p7x", "[Content_Types].xml" |
+        ForEach-Object { Join-Path `$PSHOME `$_ }
+
+    # Robocopy uses nonzero success codes, including 1 when it copied files.
+    `$PSNativeCommandUseErrorActionPreference = `$false
+    `$copyOutput = & `$robocopy `$PSHOME `$runtimeDirectory.FullName /E /MT:8 /R:0 /W:0 /XJ /NFL /NDL /NJH /NJS /NP /XD `$packageDirectory /XF @packageFiles
+    `$copyCode = `$LASTEXITCODE
+    if (`$copyCode -lt 0 -or `$copyCode -ge 8) {
+        throw "Could not copy the PowerShell runtime (Robocopy exit code `$copyCode). `$(`$copyOutput -join ' ')"
+    }
+
+    `$executable = Join-Path `$runtimeDirectory.FullName "pwsh.exe"
+    `$scriptPath = `$launch.ScriptPath
+    if (-not `$scriptPath) {
+        `$scriptPath = Join-Path `$runtimeDirectory.FullName "winutil.ps1"
+        [IO.File]::Copy(`$launch.PayloadPath, `$scriptPath, `$true)
+        Remove-Item -LiteralPath `$launch.PayloadPath -Force -ErrorAction SilentlyContinue
+    }
+
+    `$arguments = @("-ExecutionPolicy", "Bypass", "-NoProfile", "-File", `$scriptPath)
+    foreach (`$parameter in `$launch.Parameters.GetEnumerator()) {
+        if (`$parameter.Key -eq "Offline") {
+            if (`$parameter.Value) { `$arguments += "-Offline" }
+        } else {
+            `$arguments += "-`$(`$parameter.Key):"
+            `$arguments += [string]`$parameter.Value
+        }
+    }
+    & `$executable @arguments
+    `$childExitCode = `$LASTEXITCODE
+    if (`$null -eq `$childExitCode) { `$childExitCode = 0 }
+} catch {
+    try { [IO.File]::WriteAllText(`$launch.ErrorPath, `$_.Exception.Message) } catch { }
+    `$childExitCode = 1
+} finally {
+    if (`$runtimeDirectory) {
+        Remove-Item -LiteralPath `$runtimeDirectory.FullName -Recurse -Force -ErrorAction Continue
+    }
+}
+exit `$childExitCode
+"@
+
+    return [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($bootstrap))
+}
+
 function Test-WinUtilPackagedProcess {
     if (-not $script:WinUtilPackageApi) {
         # A runtime declaration avoids starting the C# compiler in both PowerShell processes.
@@ -303,13 +386,36 @@ function Invoke-WinUtilStartupProcess {
     )
 
     $runtimeDirectory = $null
+    $payloadPath = $null
+    $startupErrorPath = $null
     $child = $null
     try {
+        $headless = [bool]($Parameters.Config -or $Parameters.Preset)
+
+        if ($Elevate -and $RuntimeSource) {
+            # The elevated child copies the runtime itself. Doing the copy here would put the
+            # executable that runs as Administrator in a directory the caller can rewrite.
+            if (-not $ScriptPath) {
+                $payloadPath = Join-Path ([IO.Path]::GetTempPath()) ("WinUtil-Payload-" + [guid]::NewGuid().ToString("N") + ".ps1")
+                [IO.File]::WriteAllText($payloadPath, (Get-WinUtilStartupScript))
+            }
+            $startupErrorPath = Join-Path ([IO.Path]::GetTempPath()) ("WinUtil-Startup-" + [guid]::NewGuid().ToString("N") + ".txt")
+            Write-Host "WinUtil needs to be run as Administrator. Attempting to relaunch."
+            $arguments = "-NoProfile", "-EncodedCommand", (New-WinUtilStagedRuntimeCommand -ScriptPath $ScriptPath -PayloadPath $payloadPath -Parameters $Parameters -ErrorPath $startupErrorPath)
+            # Start-Process resolves an explicit working directory as a wildcard path.
+            $workingDirectory = [System.Management.Automation.WildcardPattern]::Escape((Get-Location -PSProvider FileSystem).ProviderPath)
+            $child = Start-Process -FilePath (Join-Path $RuntimeSource "pwsh.exe") -ArgumentList $arguments -WorkingDirectory $workingDirectory -Verb RunAs -PassThru -ErrorAction Stop
+            Wait-Process -InputObject $child -ErrorAction Stop
+            $exitCode = $child.ExitCode
+            if ($exitCode -ne 0 -and (Test-Path -LiteralPath $startupErrorPath)) {
+                throw (Get-Content -LiteralPath $startupErrorPath -Raw).Trim()
+            }
+            return $exitCode
+        }
+
         if ($RuntimeSource) {
             Write-Host "Preparing an unpackaged copy of PowerShell for WinUtil."
-            $runtimeRoot = if ($Elevate) { [IO.Path]::GetTempPath() } else {
-                [Environment]::GetFolderPath([Environment+SpecialFolder]::ProgramFiles)
-            }
+            $runtimeRoot = [Environment]::GetFolderPath([Environment+SpecialFolder]::ProgramFiles)
             if (-not $runtimeRoot) { throw "Could not locate a directory for the PowerShell copy." }
             $runtimeRoot = (Resolve-Path -LiteralPath $runtimeRoot -ErrorAction Stop).ProviderPath
             $runtimePath = Join-Path $runtimeRoot ("WinUtil-PowerShell-" + [guid]::NewGuid().ToString("N"))
@@ -335,7 +441,6 @@ function Invoke-WinUtilStartupProcess {
             }
         }
 
-        $headless = [bool]($Parameters.Config -or $Parameters.Preset)
         if ($Elevate) {
             Write-Host "WinUtil needs to be run as Administrator. Attempting to relaunch."
             $arguments = if ($ScriptPath) {
@@ -368,6 +473,12 @@ function Invoke-WinUtilStartupProcess {
                 -not ((Get-Item -LiteralPath $resolvedPath -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)) {
                 Remove-Item -LiteralPath $resolvedPath -Recurse -Force -ErrorAction Continue
             }
+        }
+        if ($payloadPath -and -not $ScriptPath) {
+            Remove-Item -LiteralPath $payloadPath -Force -ErrorAction SilentlyContinue
+        }
+        if ($startupErrorPath) {
+            Remove-Item -LiteralPath $startupErrorPath -Force -ErrorAction SilentlyContinue
         }
         if ($child) { $child.Dispose() }
     }

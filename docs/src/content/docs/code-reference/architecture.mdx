@@ -420,9 +420,9 @@ Update UI
 
 ## Startup
 
-When unelevated, WinUtil resolves PowerShell 7 on PATH and falls back to Windows PowerShell. It elevates the selected executable directly. For a Store installation, it first stages an unpackaged runtime in the user's temporary directory and elevates that copy. Already elevated Windows PowerShell 5.1 and unpackaged PowerShell 7 run WinUtil directly. Already elevated Store PowerShell stages a runtime under Program Files and starts WinUtil in the same console.
+When unelevated, WinUtil resolves PowerShell 7 on PATH and falls back to Windows PowerShell. It elevates the selected executable directly. For a Store installation, it elevates the packaged PowerShell, which stages the unpackaged runtime under Program Files and starts WinUtil from it. Already elevated Windows PowerShell 5.1 and unpackaged PowerShell 7 run WinUtil directly. Already elevated Store PowerShell stages a runtime under Program Files and starts WinUtil in the same console.
 
-Both Store paths use the same runtime staging and cleanup. The child keeps the caller's literal working directory and arguments. It runs the original script with `-File`, or runs the in-memory script saved alongside the runtime. The parent forwards the child's exit code and removes the runtime after it exits. If the caller cancels the wait while the child is still active, the copy stays available to that child.
+Store copies are staged and cleaned up by the process that will run from them, under Program Files, so the caller never has write access to the executable that runs as Administrator. The child keeps the caller's literal working directory and arguments. It runs the original script with `-File`, or runs the in-memory script copied into the staged runtime. The parent forwards the child's exit code, and the staged runtime is removed once the child exits. If the caller cancels the wait while the child is still active, the copy stays available to that child.
 
 ## Threading Model
 

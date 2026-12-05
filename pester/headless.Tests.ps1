@@ -48,6 +48,12 @@ BeforeAll {
             $node.Name -eq "Get-WinUtilStartupScript"
     }, $true).Extent.Text
 
+    $script:stagedRuntimeCommandFunction = $startAst.Find({
+        param($node)
+        $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and
+            $node.Name -eq "New-WinUtilStagedRuntimeCommand"
+    }, $true).Extent.Text
+
     . (Join-Path $script:functionRoot "private\Update-WinUtilSelections.ps1")
     . (Join-Path $script:functionRoot "public\Invoke-WPFImpex.ps1")
 
@@ -322,6 +328,34 @@ exit 23
 
     It "names the presets that exist when given one that does not" {
         $script:mainScript | Should -Match "There is no preset called"
+    }
+
+    It "elevates the package PowerShell so the runtime copy happens after UAC" {
+        . ([scriptblock]::Create($script:startupProcessFunction))
+        . ([scriptblock]::Create($script:stagedRuntimeCommandFunction))
+        $testProcess = Start-Process -FilePath $env:ComSpec -ArgumentList '/D','/C','exit 0' -PassThru -Wait -WindowStyle Hidden
+        Mock Start-Process { $testProcess }
+        Mock Wait-Process {}
+
+        Invoke-WinUtilStartupProcess -Executable 'C:\bin\pwsh.exe' -RuntimeSource 'C:\store\runtime' -ScriptPath 'C:\winutil.ps1' -Parameters @{} -Elevate |
+            Should -Be 0
+        Should -Invoke Start-Process -Times 1 -Exactly -ParameterFilter {
+            $FilePath -eq 'C:\store\runtime\pwsh.exe' -and $Verb -eq 'RunAs' -and
+                $ArgumentList -contains '-EncodedCommand'
+        }
+        Should -Invoke Wait-Process -Times 1 -Exactly
+    }
+
+    It "keeps caller paths out of the elevated command text" {
+        . ([scriptblock]::Create($script:stagedRuntimeCommandFunction))
+
+        $encoded = New-WinUtilStagedRuntimeCommand -ScriptPath 'C:\caller dir\winutil.ps1' -PayloadPath '' `
+            -Parameters @{ Config = 'C:\caller dir\empty.json' } -ErrorPath 'C:\caller dir\error.txt'
+        $bootstrap = [Text.Encoding]::Unicode.GetString([Convert]::FromBase64String($encoded))
+
+        $bootstrap | Should -Match 'WinUtil-PowerShell-'
+        $bootstrap | Should -Match 'ProgramFiles'
+        $bootstrap | Should -Not -Match 'caller dir'
     }
 
     It "returns the elevated child's exit code for headless runs" {
