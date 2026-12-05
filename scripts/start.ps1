@@ -237,9 +237,16 @@ try {
             `$arguments += [string]`$parameter.Value
         }
     }
-    & `$executable @arguments
-    `$childExitCode = `$LASTEXITCODE
-    if (`$null -eq `$childExitCode) { `$childExitCode = 0 }
+    # ArgumentList keeps empty values; native argument passing drops them and the child would
+    # bind one `-Name:` token against the next parameter's name.
+    `$startInfo = [Diagnostics.ProcessStartInfo]::new(`$executable)
+    `$startInfo.UseShellExecute = `$false
+    `$startInfo.WorkingDirectory = (Get-Location -PSProvider FileSystem).ProviderPath
+    foreach (`$argument in `$arguments) { `$startInfo.ArgumentList.Add([string]`$argument) }
+    `$child = [Diagnostics.Process]::Start(`$startInfo)
+    `$child.WaitForExit()
+    `$childExitCode = `$child.ExitCode
+    `$child.Dispose()
 } catch {
     try { [IO.File]::WriteAllText(`$launch.ErrorPath, `$_.Exception.Message) } catch { }
     `$childExitCode = 1
