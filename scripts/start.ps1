@@ -514,7 +514,9 @@ function Invoke-WinUtilStartupProcess {
                 Remove-Item -LiteralPath $resolvedPath -Recurse -Force -ErrorAction Continue
             }
         }
-        if ($payloadPath -and -not $ScriptPath) {
+        # The elevated bootstrap deletes the payload after copying it, so only remove it here
+        # when no child took over, mirroring the runtime directory guard below.
+        if ($payloadPath -and ($null -eq $child -or $child.HasExited)) {
             Remove-Item -LiteralPath $payloadPath -Force -ErrorAction SilentlyContinue
         }
         if ($startupErrorPath) {
