@@ -237,9 +237,30 @@ function Start-WinUtilUserInterface {
             switch ($_.Key) {
                 "F" { $sync.SearchBar.Focus() } # Focus on the search bar
                 "Q" { $this.Close() } # Close the application
+                "Z" {
+                    if ([Windows.Input.Keyboard]::FocusedElement -isnot [Windows.Controls.Primitives.TextBoxBase]) {
+                        if (Invoke-WinUtilSelectionHistory -Action Undo) {
+                            $keyEventArgs.Handled = $true
+                        }
+                    }
+                }
+                "Y" {
+                    if ([Windows.Input.Keyboard]::FocusedElement -isnot [Windows.Controls.Primitives.TextBoxBase]) {
+                        if (Invoke-WinUtilSelectionHistory -Action Redo) {
+                            $keyEventArgs.Handled = $true
+                        }
+                    }
+                }
             }
         }
         $ctrlShiftModifiers = [Windows.Input.ModifierKeys]::Control -bor [Windows.Input.ModifierKeys]::Shift
+        if ($_.KeyboardDevice.Modifiers -eq $ctrlShiftModifiers -and $_.Key -eq "Z") {
+            if ([Windows.Input.Keyboard]::FocusedElement -isnot [Windows.Controls.Primitives.TextBoxBase]) {
+                if (Invoke-WinUtilSelectionHistory -Action Redo) {
+                    $_.Handled = $true
+                }
+            }
+        }
         if ($_.KeyboardDevice.Modifiers -eq "Ctrl" -or $_.KeyboardDevice.Modifiers -eq $ctrlShiftModifiers) {
             $keyEventArgs = $_
             switch ($_.Key) {
