@@ -183,10 +183,28 @@ function Invoke-WPFButtonAction {
         "WPFRemoveSelectedAppx" {Invoke-WPFAppxRemoval}
         "WPFDefaultAppxSelection" {Invoke-WPFPresets "AppxDefault" -checkboxfilterpattern "WPFAppx*"}
         "WPFSelectAllAppx" {
-            $sync.configs.appxHashtable.Keys | ForEach-Object {$sync.$_.IsChecked = $true}
+            $trackHistory = (-not $sync.SelectionHistorySuspended) -and (Get-Command Get-WinUtilSelectionSnapshot -ErrorAction SilentlyContinue)
+            $beforeSnapshot = if ($trackHistory) { Get-WinUtilSelectionSnapshot } else { $null }
+            $wasSuspended = [bool]$sync.SelectionHistorySuspended
+            $sync.SelectionHistorySuspended = $true
+            try {
+                $sync.configs.appxHashtable.Keys | ForEach-Object {$sync.$_.IsChecked = $true}
+            } finally {
+                $sync.SelectionHistorySuspended = $wasSuspended
+            }
+            if ($trackHistory) { [void](Add-WinUtilSelectionHistory -BeforeSnapshot $beforeSnapshot) }
         }
         "WPFClearAppxSelection" {
-            $sync.configs.appxHashtable.Keys | ForEach-Object {$sync.$_.IsChecked = $false}
+            $trackHistory = (-not $sync.SelectionHistorySuspended) -and (Get-Command Get-WinUtilSelectionSnapshot -ErrorAction SilentlyContinue)
+            $beforeSnapshot = if ($trackHistory) { Get-WinUtilSelectionSnapshot } else { $null }
+            $wasSuspended = [bool]$sync.SelectionHistorySuspended
+            $sync.SelectionHistorySuspended = $true
+            try {
+                $sync.configs.appxHashtable.Keys | ForEach-Object {$sync.$_.IsChecked = $false}
+            } finally {
+                $sync.SelectionHistorySuspended = $wasSuspended
+            }
+            if ($trackHistory) { [void](Add-WinUtilSelectionHistory -BeforeSnapshot $beforeSnapshot) }
         }
         "WPFGetInstalledAppx" {
             $installedAppxPackages = Get-WinUtilInstalledAPPX

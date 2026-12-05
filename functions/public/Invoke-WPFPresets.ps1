@@ -32,20 +32,34 @@ function Invoke-WPFPresets {
         $CheckBoxesToCheck = $sync.configs.preset.$preset
     }
 
-    # clear out the filtered pattern so applying a preset replaces the current
-    # state rather than merging with it
-    switch ($checkboxfilterpattern) {
-        "WPFTweak*" { $sync.selectedTweaks = [System.Collections.Generic.List[string]]::new() }
-        "WPFInstall*" { $sync.selectedApps = [System.Collections.Generic.List[string]]::new() }
-        "WPFAppx*" { $sync.selectedAppx = [System.Collections.Generic.List[string]]::new() }
-        "WPFFeature*" { $sync.selectedFeatures = [System.Collections.Generic.List[string]]::new() }
-        "WPFToggle*" { $sync.selectedToggles = [System.Collections.Generic.List[string]]::new() }
-        default {}
+    $trackHistory = (-not $sync.SelectionHistorySuspended) -and
+        (Get-Command Get-WinUtilSelectionSnapshot -ErrorAction SilentlyContinue)
+    $beforeSnapshot = if ($trackHistory) { Get-WinUtilSelectionSnapshot } else { $null }
+    $wasSuspended = [bool]$sync.SelectionHistorySuspended
+    $sync.SelectionHistorySuspended = $true
+
+    try {
+        # clear out the filtered pattern so applying a preset replaces the current
+        # state rather than merging with it
+        switch ($checkboxfilterpattern) {
+            "WPFTweak*" { $sync.selectedTweaks = [System.Collections.Generic.List[string]]::new() }
+            "WPFInstall*" { $sync.selectedApps = [System.Collections.Generic.List[string]]::new() }
+            "WPFAppx*" { $sync.selectedAppx = [System.Collections.Generic.List[string]]::new() }
+            "WPFFeature*" { $sync.selectedFeatures = [System.Collections.Generic.List[string]]::new() }
+            "WPFToggle*" { $sync.selectedToggles = [System.Collections.Generic.List[string]]::new() }
+            default {}
+        }
+
+        if ($preset) {
+            Update-WinUtilSelections -flatJson $CheckBoxesToCheck
+        }
+
+        Reset-WPFCheckBoxes -doToggles $false -checkboxfilterpattern $checkboxfilterpattern
+    } finally {
+        $sync.SelectionHistorySuspended = $wasSuspended
     }
 
-    if ($preset) {
-        Update-WinUtilSelections -flatJson $CheckBoxesToCheck
+    if ($trackHistory) {
+        [void](Add-WinUtilSelectionHistory -BeforeSnapshot $beforeSnapshot)
     }
-
-    Reset-WPFCheckBoxes -doToggles $false -checkboxfilterpattern $checkboxfilterpattern
 }
