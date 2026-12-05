@@ -292,6 +292,17 @@ function Get-WinUtilStartupScript {
     return $source.Extent.Text
 }
 
+function Get-WinUtilStoreAliasTarget {
+    param([string]$Path)
+
+    # Windows PowerShell has no ResolveLinkTarget, so an unresolved alias is a normal result.
+    try {
+        $target = [IO.File]::ResolveLinkTarget($Path, $true)
+        if ($target) { return $target.FullName }
+    } catch { }
+    return
+}
+
 function Get-WinUtilStoreRuntimePath {
     param([string]$Executable)
 
@@ -317,6 +328,21 @@ function Get-WinUtilStoreRuntimePath {
         $_.PackageFamilyName -in $families -and $_.InstallLocation -and
             ($directory -eq $aliases -or $_.PackageFamilyName -eq $folder -or $_.InstallLocation -eq $directory)
     })
+
+    if ($directory -eq $aliases -and $packages.Count -gt 1) {
+        # Stable and Preview install the same flat alias. Resolve the alias so a side-by-side
+        # install still names one package, and fall back to the stable edition when it cannot
+        # be resolved rather than refusing to start.
+        $target = Get-WinUtilStoreAliasTarget -Path $Executable
+        if ($target) {
+            $directory = Split-Path -Parent $target
+            $packages = @($packages | Where-Object InstallLocation -eq $directory)
+        }
+        if ($packages.Count -gt 1) {
+            $packages = @($packages | Where-Object PackageFamilyName -eq $families[0])
+        }
+    }
+
     if ($packages.Count -ne 1) {
         throw "Could not resolve the Store PowerShell runtime for '$Executable'."
     }
