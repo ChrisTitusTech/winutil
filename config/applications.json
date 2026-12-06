@@ -1950,6 +1950,15 @@
         "winget": "msstore:9NKSQGP7F2NH",
         "foss": false
     },
+    "windirstat": {
+        "category": "Utilities",
+        "choco": "windirstat",
+        "content": "WinDirStat",
+        "description": "WinDirStat is a disk usage statistics viewer and cleanup tool for Windows.",
+        "link": "https://windirstat.net/",
+        "winget": "WinDirStat.WinDirStat",
+        "foss": true
+    },
     "wingetui": {
         "category": "Utilities",
         "choco": "wingetui",
