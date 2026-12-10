@@ -7,6 +7,7 @@ $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 BeforeAll {
     $script:repoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
     . (Join-Path $script:repoRoot "functions\private\Invoke-WinUtilCurrentSystem.ps1")
+    . (Join-Path $script:repoRoot "functions\private\Get-WinUtilLegacyWingetProductCode.ps1")
     . (Join-Path $script:repoRoot "functions\private\Test-WinUtilPackageManager.ps1")
     . (Join-Path $script:repoRoot "functions\private\Set-WinUtilRegistry.ps1")
     . (Join-Path $script:repoRoot "functions\private\Set-WinUtilService.ps1")
@@ -60,6 +61,7 @@ Describe "Get-WinUtilPowerShell7Path" {
 
 Describe "Invoke-WinUtilCurrentSystem installed apps" {
     BeforeEach {
+        Mock Get-WinUtilLegacyWingetProductCode { $null }
         $script:sync = [Hashtable]::Synchronized(@{
             configs = [pscustomobject]@{
                 applicationsHashtable = @{
@@ -101,6 +103,31 @@ Describe "Invoke-WinUtilCurrentSystem installed apps" {
         $result | Should -Not -Contain "WPFInstallMissing"
         Should -Invoke -CommandName winget -Times 1 -Exactly
         $script:wingetArguments | Should -Be @("list", "--accept-source-agreements", "--disable-interactivity")
+    }
+
+    It "detects a renamed package through its decorated legacy registration" {
+        $sync.configs.applicationsHashtable.WPFInstallOpenCode = [pscustomobject]@{ winget = 'Anomaly.OpenCode'; wingetLegacy = 'SST.opencode' }
+        Mock winget {
+            if ($Arguments -contains '--id') {
+                $global:LASTEXITCODE = -1978335212
+            } else {
+                $global:LASTEXITCODE = 0
+                'Name  Id  Version  Source', '--------------------------------', 'Git  Git.Git  2.0  winget'
+            }
+        }
+        Mock Get-WinUtilLegacyWingetProductCode { 'SST.opencode_Microsoft.Winget.Source_8wekyb3d8bbwe' }
+        $result = @(Invoke-WinUtilCurrentSystem -CheckBox winget)
+        @($result | Where-Object { $_ -eq 'WPFInstallOpenCode' }).Count | Should -Be 1
+        Should -Invoke winget -Times 1 -Exactly -ParameterFilter { $Arguments -contains 'SST.opencode' -and $Arguments -contains '--exact' }
+    }
+
+    It 'does not detect unrelated packages containing the legacy ID' {
+        $sync.configs.applicationsHashtable.WPFInstallOpenCode = [pscustomobject]@{ winget = 'Anomaly.OpenCode'; wingetLegacy = 'SST.opencode' }
+        Mock winget {
+            $global:LASTEXITCODE = if ($Arguments -contains '--exact') { -1978335212 } else { 0 }
+            'Name  Id  Version  Source', '--------------------------------', 'Other  SST.opencode.Other  1.0  winget'
+        }
+        @(Invoke-WinUtilCurrentSystem -CheckBox winget) | Should -Not -Contain WPFInstallOpenCode
     }
 
     It "matches a package whose name is the widest in the winget list" {

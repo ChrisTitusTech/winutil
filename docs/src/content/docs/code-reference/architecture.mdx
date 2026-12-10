@@ -383,6 +383,7 @@ Update UI
 - `content`: Display name in GUI
 - `description`: Tooltip/description text
 - `winget`: WinGet package ID
+- `wingetLegacy` (optional): Historical ID used for exact installed-state lookup and uninstall fallback. Removed community-source portable packages are identified by verified registry metadata and removed with an exact product-code filter; new installs use only `winget`.
 - `choco`: Chocolatey package name
 - `link`: Official website
 

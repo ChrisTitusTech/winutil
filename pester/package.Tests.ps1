@@ -6,6 +6,7 @@ BeforeAll {
     $script:repoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 
     . (Join-Path $script:repoRoot "functions\private\Get-WinUtilSelectedPackages.ps1")
+    . (Join-Path $script:repoRoot "functions\private\Get-WinUtilLegacyWingetProductCode.ps1")
     . (Join-Path $script:repoRoot "functions\private\Test-WinUtilPackageManager.ps1")
     . (Join-Path $script:repoRoot "functions\private\Install-WinUtilProgramWinget.ps1")
     . (Join-Path $script:repoRoot "functions\private\Install-WinUtilProgramChoco.ps1")
@@ -17,11 +18,13 @@ BeforeAll {
     # The CLI path is what these tests cover; the module path is verified against real winget
     function Step-WinUtilJob { param([string]$Status, [int]$Percent, [string]$State, [string]$Overlay, [switch]$Hide) }
     function Write-WinUtilLog { }
+    function winget { param([Parameter(ValueFromRemainingArguments = $true)]$Arguments) }
 }
 
 Describe "Get-WinUtilSelectedPackages" {
     BeforeEach {
         Mock Invoke-WPFUIThread { }
+        Mock Get-WinUtilLegacyWingetProductCode { $null }
     }
 
     It "uses winget IDs when winget is preferred" {
@@ -112,6 +115,55 @@ Describe "Get-WinUtilSelectedPackages" {
         @($result["Winget"]).Count | Should -Be 0
         @($result["Choco"]).Count | Should -Be 0
     }
+
+    It "uninstalls the installed OpenCode registrations: <Installed>" -TestCases @(
+        @{ Installed = 'Current'; Expected = @('Anomaly.OpenCode') }
+        @{ Installed = 'Legacy'; Expected = @('SST.opencode') }
+        @{ Installed = 'Both'; Expected = @('Anomaly.OpenCode') }
+        @{ Installed = 'Portable'; Expected = @('SST.opencode_Microsoft.Winget.Source_8wekyb3d8bbwe') }
+        @{ Installed = 'Neither'; Expected = @('Anomaly.OpenCode') }
+    ) {
+        param($Installed, $Expected)
+        Mock winget {
+            $id = $Arguments[2]
+            $global:LASTEXITCODE = if (($id -eq 'Anomaly.OpenCode' -and $Installed -eq 'Both') -or
+                ($id -eq 'Anomaly.OpenCode' -and $Installed -eq 'Current') -or
+                ($id -eq 'SST.opencode' -and $Installed -eq 'Legacy') -or
+                ($id -eq 'SST.opencode' -and $Arguments -notcontains '--exact')) { 0 } else { -1978335212 }
+        }
+        if ($Installed -eq 'Portable') { Mock Get-WinUtilLegacyWingetProductCode { 'SST.opencode_Microsoft.Winget.Source_8wekyb3d8bbwe' } }
+        $package = [pscustomobject]@{ winget = 'Anomaly.OpenCode'; wingetLegacy = 'SST.opencode'; choco = 'opencode' }
+        $result = Get-WinUtilSelectedPackages -PackageList @($package) -Preference Winget -Action Uninstall
+        @($result.Winget) | Should -Be $Expected
+        @($result.WingetExact) | Should -Be $Expected
+        @($result.WingetProductCode).Count | Should -Be $(if ($Installed -eq 'Portable') { 1 } else { 0 })
+        Should -Invoke winget -Times 1 -Exactly -ParameterFilter { $Arguments -contains 'Anomaly.OpenCode' -and $Arguments -contains '--exact' }
+        Should -Invoke winget -Times 0 -Exactly -ParameterFilter { $Arguments -notcontains '--exact' }
+    }
+
+    It "never installs a legacy package ID" {
+        Mock winget { throw 'Install should not query legacy registrations' }
+        $package = [pscustomobject]@{ winget = 'Anomaly.OpenCode'; wingetLegacy = 'SST.opencode'; choco = 'na' }
+        $result = Get-WinUtilSelectedPackages -PackageList @($package) -Preference Choco -Action Install
+        @($result.Winget) | Should -Be @('Anomaly.OpenCode')
+        Should -Invoke winget -Times 0 -Exactly
+    }
+}
+
+Describe 'Get-WinUtilLegacyWingetProductCode' {
+    It 'accepts only matching community-source portable metadata: <Valid>' -TestCases @(
+        @{ Valid = $true; Package = 'SST.opencode'; Source = 'Microsoft.Winget.Source_8wekyb3d8bbwe'; Type = 'portable' }
+        @{ Valid = $false; Package = 'SST.opencode.Other'; Source = 'Microsoft.Winget.Source_8wekyb3d8bbwe'; Type = 'portable' }
+        @{ Valid = $false; Package = 'SST.opencode'; Source = 'Other.Source'; Type = 'portable' }
+        @{ Valid = $false; Package = 'SST.opencode'; Source = 'Microsoft.Winget.Source_8wekyb3d8bbwe'; Type = 'exe' }
+    ) {
+        param($Valid, $Package, $Source, $Type)
+        Mock Get-ItemProperty { [pscustomobject]@{ WinGetPackageIdentifier = $Package; WinGetSourceIdentifier = $Source; WinGetInstallerType = $Type } }
+        $result = Get-WinUtilLegacyWingetProductCode -LegacyId SST.opencode
+        if ($Valid) { $result | Should -Be 'SST.opencode_Microsoft.Winget.Source_8wekyb3d8bbwe' }
+        else { $result | Should -BeNullOrEmpty }
+        Should -Invoke Get-ItemProperty -Times 1 -Exactly -ParameterFilter { $LiteralPath -contains 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\SST.opencode_Microsoft.Winget.Source_8wekyb3d8bbwe' }
+    }
 }
 
 Describe "Test-WinUtilPackageManager" {
@@ -190,6 +242,17 @@ Describe "Install-WinUtilProgramWinget" {
         Should -Invoke -CommandName Start-Process -Times 1 -Exactly -ParameterFilter {
             $FilePath -eq "winget" -and
                 (@($ArgumentList) -join "|") -eq "uninstall|--id|9NBLGGH4NNS1|--source|msstore|--silent"
+        }
+    }
+
+    It 'uses exact product-code filtering only when requested for uninstall' {
+        Install-WinUtilProgramWinget -Action Uninstall -Programs @('SST.opencode_Microsoft.Winget.Source_8wekyb3d8bbwe') -ProductCode
+        Should -Invoke Start-Process -Times 1 -Exactly -ParameterFilter {
+            $ArgumentList -contains '--product-code' -and $ArgumentList -contains '--exact' -and $ArgumentList -notcontains '--id'
+        }
+        Install-WinUtilProgramWinget -Action Uninstall -Programs @('Anomaly.OpenCode') -Exact
+        Should -Invoke Start-Process -Times 1 -Exactly -ParameterFilter {
+            $ArgumentList -contains 'Anomaly.OpenCode' -and $ArgumentList -contains '--id' -and $ArgumentList -contains '--exact'
         }
     }
 

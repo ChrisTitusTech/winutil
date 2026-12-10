@@ -169,7 +169,10 @@ Function Install-WinUtilProgramWinget {
         [string]$Action,
 
         [Parameter(Mandatory=$true)]
-        [string[]]$Programs
+        [string[]]$Programs,
+
+        [switch]$Exact,
+        [switch]$ProductCode
     )
 
     # APPINSTALLER_CLI_ERROR_ADMIN_CONTEXT_ACTION_PROHIBITED. WinGet refuses to act on a package
@@ -232,7 +235,10 @@ Function Install-WinUtilProgramWinget {
 
         $arguments = switch ($Action) {
             "Uninstall" {
-                @("uninstall", "--id", $program, "--source", $source, "--silent")
+                $filter = if ($ProductCode) { '--product-code' } else { '--id' }
+                $uninstallArguments = @("uninstall", $filter, $program, "--source", $source, "--silent")
+                if ($Exact -or $ProductCode) { $uninstallArguments += '--exact' }
+                $uninstallArguments
             }
             "Upgrade" {
                 if ($upgradeAll) {
