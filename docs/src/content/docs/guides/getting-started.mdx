@@ -18,14 +18,12 @@ Windows 10 is not supported by WinUtil. Windows 10 reached the end of support on
 :::
 
 - **Operating system**: Windows 11
-- **PowerShell**: Version 5.1 or later (included by default in Windows 11)
 - **Administrator access**: Required for system-level changes
 - **Internet connection**: Required for downloading applications and updates
-- **.NET Framework**: Version 4.5 or later (usually pre-installed)
 
-## Installation
+## Running WinUtil
 
-WinUtil doesn't require traditional installation. It runs directly from PowerShell as a script.
+WinUtil isn't installed on your PC. It runs directly from PowerShell as a script, so it doesn't add a shortcut or Start menu entry. Run the launch command again each time you want to use it.
 
 WinUtil prefers PowerShell 7 from PATH when it requests administrator access. If that PowerShell is the Microsoft Store edition, WinUtil elevates it first and that process stages the runtime under Program Files, so the copy that runs as administrator is never written by the user. If WinUtil starts in an already elevated Store session, it stages the copy and launches it in the same console.
 
@@ -84,8 +82,6 @@ The first time you run WinUtil, it may take a few moments to:
 
 ### Understanding the interface
 
-You can maximize WinUtil while keeping the title bar and window buttons inside the monitor work area. Restoring the window returns it to its normal layout.
-
 WinUtil opens with a clean, tabbed interface:
 
 **Main tabs**:
@@ -117,7 +113,7 @@ This gives you a rollback point if needed.
 1. Navigate to the **Install** tab.
 2. Browse categories or use the search bar.
 3. Check the applications you want to install.
-4. Click "Install/Upgrade Selected" at the bottom.
+4. Click "Install/Upgrade Applications" in the sidebar.
 
 ### 3. Apply basic tweaks
 
@@ -134,28 +130,7 @@ Some tweaks, fixes, and update changes may require a restart or sign-out before 
 
 ## Common tasks
 
-### Installing applications
-
-**Single application**:
-
-1. Open the **Install** tab.
-2. Search for the application name.
-3. Check the box next to it.
-4. Click "Install/Upgrade Selected".
-
-**Multiple applications**:
-
-1. Check multiple application boxes.
-2. All checked apps will install in sequence.
-3. Install and uninstall progress is shown in the window-level bottom panel, including the current package or package-manager batch and overall completion.
-
 ### Applying tweaks
-
-**Essential tweaks** (safe for all users):
-
-1. Go to the **Tweaks** tab.
-2. Select from the Essential Tweaks section.
-3. Click **Run Tweaks**.
 
 **Advanced tweaks** (use with caution):
 
@@ -186,13 +161,13 @@ For common Windows issues:
 For improved privacy and speed:
 
 1. Go to the **Tweaks** tab.
-2. Find the DNS section.
-3. Select a provider:
+2. Find **DNS - Set to:** under Advanced Tweaks.
+3. Select a provider from the dropdown:
    - **Cloudflare**: Fast and privacy-focused
    - **Google**: Reliable and widely used
    - **Quad9**: Security-focused with malware blocking
    - **AdGuard**: Blocks ads and trackers
-4. Click **Apply**.
+4. Click **Run Tweaks**.
 
 ## Understanding presets
 
@@ -256,6 +231,10 @@ It does not include computer or user names, paths, IP or MAC addresses, serial n
 
 You'll be asked whether to also bundle the last 7 days of WinUtil logs into a companion `.txt` file, which maintainers often need alongside the report to diagnose an issue. This companion is raw log output and does not use the JSON report's privacy allowlist: it may contain local paths, commands, and error details. Review it before sharing.
 
+## Finding the logs
+
+Each WinUtil session writes its own log file to `%LocalAppData%\winutil\logs`, named `winutil_<date>_<time>.log`. When an operation finishes with errors or warnings and tells you to see the log, this is the file it means. You can also save a copy wherever you like with **Export Environment Report** by answering **Yes** when asked to include logs.
+
 ## Getting help
 
 If you need assistance:
@@ -270,11 +249,11 @@ If you need assistance:
 
 | Task | Location | Action |
 | ---- | -------- | ------ |
-| Install or upgrade apps | Install tab | Check boxes → Install/Upgrade Selected |
-| Uninstall apps | Install tab | Check boxes → Uninstall Selected |
+| Install or upgrade apps | Install tab | Check boxes → Install/Upgrade Applications |
+| Uninstall apps | Install tab | Check boxes → Uninstall Applications |
 | Apply tweaks | Tweaks tab | Select tweaks → Run Tweaks |
 | Undo tweaks | Tweaks tab | Select tweaks → Undo Selected Tweaks |
 | Create restore point | Tweaks tab | Essential Tweaks section |
 | Fix network | Config tab | Fixes → Reset Network |
-| Change DNS | Tweaks tab | DNS section |
+| Change DNS | Tweaks tab | DNS - Set to: → Run Tweaks |
 | Open Control Panel | Config tab | Legacy Windows Panels |
