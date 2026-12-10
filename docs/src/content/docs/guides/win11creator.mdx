@@ -6,6 +6,7 @@ sidebar:
 ---
 
 import { Tabs, TabItem } from '@astrojs/starlight/components';
+import YouTubeEmbed from '../../../components/YouTubeEmbed.astro';
 
 ## Using WinUtil's Win11 Creator
 
@@ -148,8 +149,8 @@ After installation, WinUtil restarts Windows only after both the system and user
 | Driver injection seems stuck | WIM servicing can pause at a mount or commit. Allow 10–20 minutes depending on hardware, and check the live log before closing WinUtil |
 | "Access Denied" error | Make sure WinUtil is running as Administrator |
 | Driver injection warning | Review the live log for the named package. Other compatible packages continue; if none succeed, the ISO is created with the original `install.wim` |
-| DISM error with an explanation in parentheses, e.g. "exit code 112 (Disk is full)" | WinUtil now explains common DISM failures in plain language. Free up disk space for a "Disk is full" error, or run WinUtil as Administrator for an "Access denied" error. If the code has no explanation, search the number on Microsoft's [DISM error code reference](https://learn.microsoft.com/en-us/windows/win32/debug/system-error-codes) |
-| "Setup has failed to validate the product key" | Recreate the ISO with the latest WinUtil. The creator now removes stale `PID.txt`, writes `sources\ei.cfg`, and pins the selected image in `autounattend.xml` so setup does not use an embedded OEM key for a different edition |
+| DISM error with an explanation in parentheses, e.g. "exit code 112 (Disk is full)" | WinUtil explains common DISM failures in plain language. Free up disk space for a "Disk is full" error, or run WinUtil as Administrator for an "Access denied" error. If the code has no explanation, search the number on Microsoft's [DISM error code reference](https://learn.microsoft.com/en-us/windows/win32/debug/system-error-codes) |
+| "Setup has failed to validate the product key" | Recreate the ISO with the latest WinUtil. The creator removes stale `PID.txt`, writes `sources\ei.cfg`, and pins the selected image in `autounattend.xml` so setup does not use an embedded OEM key for a different edition |
 
 ---
 
@@ -159,7 +160,7 @@ After installation, WinUtil restarts Windows only after both the system and user
 - If you prefer to write a finished ISO with another tool, common choices include [Rufus](https://rufus.ie/) or [Ventoy](https://www.ventoy.net/).
 
 :::note
-Always download Windows ISOs from official Microsoft sources or trusted tools like Rufus/UUP Dump to avoid tampered images.
+Always download Windows ISOs from Microsoft to avoid tampered images.
 :::
 
 :::note
@@ -167,3 +168,9 @@ Newer Windows 11 ISOs may not boot correctly on older versions of Ventoy — mak
 :::
 
 Edition selection uses the language-independent edition ID from Windows image metadata, so localized Pro editions are selected correctly. If metadata cannot be read, Win11 Creator falls back to recognized English edition names; an unknown edition leaves setup edition configuration unset.
+
+## Video Tutorial
+
+Watch a walkthrough:
+
+<YouTubeEmbed id="9Nj9uAucgns" title="My Definitive Windows 11 Install Guide" />
