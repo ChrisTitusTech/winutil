@@ -120,6 +120,7 @@ Because the final script is concatenated, code cannot rely on runtime module imp
 - Pester 5.8.0 runs the suite under `pester/*.Tests.ps1`. GitHub Actions (`unittests.yaml`) installs Pester 5.8.0 fresh and runs with `-CI`, which produces `testResults.xml` and exits non-zero on failure.
 - GitHub Actions also runs PowerShell Script Analyzer with `lint/PSScriptAnalyser.ps1` on every push.
 - `docs-check.yaml` builds the docs image and production site through Docker Compose for pull requests affecting docs or that workflow, and matching pushes to `main`.
+- `unittests.yaml` runs on pushes and pull requests, including contributor forks, covering Pester, Script Analyzer, and the Node workflow tests.
 - The generated `winutil.ps1` may appear locally after compile. It remains ignored build output (see root `.gitignore`) and must not be committed.
 - The manually triggered title-screen workflow compiles WinUtil from `main` and opens an image-only pull request when the generated composite changes. These pull requests require manual review. Failed runs retain diagnostics for 14 days.
 

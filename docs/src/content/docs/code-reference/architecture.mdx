@@ -671,6 +671,8 @@ Import-Module Pester -RequiredVersion 5.8.0 -Force
 Invoke-Pester -Path 'pester/*.Tests.ps1' -Output Detailed -CI
 ```
 
+The `Unit Tests` GitHub Actions workflow runs on pushes and pull requests, including contributor forks. Its Windows job runs Pester and the PR-labeling tests; its Ubuntu job runs Script Analyzer and the discussion-closing tests.
+
 Docs changes also run the `Docs build` GitHub Actions check, which builds the image and production site with Docker Compose using `docs/Dockerfile` and `docs/docker-compose.yml`.
 
 ## Build Process
