@@ -1316,11 +1316,9 @@
 
       # Save current folder views so undo can put them back
       $backup = \"$Env:LocalAppData\\winutil\\FolderViews\"
-      $applied = (Get-ItemProperty -Path \"$bags\\AllFolders\\Shell\" -Name FolderType -ErrorAction SilentlyContinue).FolderType -eq \"NotSpecified\"
-      $hasBackup = (Test-Path \"$backup\\Bags.reg\") -or (Test-Path \"$backup\\BagMRU.reg\")
-      if (((Test-Path $bags) -or (Test-Path $bagMRU)) -and !($applied -and $hasBackup)) {
-        Remove-Item -Path $backup -Recurse -Force -ErrorAction SilentlyContinue
-        New-Item -Path $backup -ItemType Directory -Force | Out-Null
+      $hasBackup = (Test-Path -LiteralPath \"$backup\\Saved\") -or (Test-Path -LiteralPath \"$backup\\Bags.reg\") -or (Test-Path -LiteralPath \"$backup\\BagMRU.reg\")
+      if (!$hasBackup) {
+        New-Item -Path $backup -ItemType Directory -Force -ErrorAction Stop | Out-Null
         $saved = $true
         if (Test-Path $bags) {
           reg export \"HKCU\\Software\\Classes\\Local Settings\\Software\\Microsoft\\Windows\\Shell\\Bags\" \"$backup\\Bags.reg\" /y | Out-Null
@@ -1331,10 +1329,12 @@
           $saved = $LASTEXITCODE -eq 0
         }
         if (!$saved) {
-          Remove-Item -Path $backup -Recurse -Force -ErrorAction SilentlyContinue
+          Remove-Item -LiteralPath $backup -Recurse -Force -ErrorAction SilentlyContinue
           Write-Warning \"Could not back up folder views, leaving them untouched\"
           return
         }
+        # Also record an originally empty view database, and keep the first snapshot for retries
+        Set-Content -LiteralPath \"$backup\\Saved\" -Value 'Original folder views saved' -ErrorAction Stop
         Write-Host \"Saved folder views to $backup\"
       }
 
@@ -1376,12 +1376,12 @@
       # Read the saved folder views once and check them before removing anything.
       # The checked copy is what gets imported, so the file can't be swapped in between
       $backup = \"$Env:LocalAppData\\winutil\\FolderViews\"
-      $prefix = \"[HKEY_CURRENT_USER\\Software\\Classes\\Local Settings\\Software\\Microsoft\\Windows\\Shell\\Bag\"
+      $allowedKey = '^\\[HKEY_CURRENT_USER\\\\Software\\\\Classes\\\\Local Settings\\\\Software\\\\Microsoft\\\\Windows\\\\Shell\\\\(?:Bags|BagMRU)(?:\\\\[^\\]]*)?\\]\\s*$'
       $saved = @()
       foreach ($f in \"$backup\\Bags.reg\", \"$backup\\BagMRU.reg\") {
-        if (Test-Path $f) {
-          $text = Get-Content -Path $f -Raw
-          if ($text -split \"`r?`n\" | Where-Object { $_.TrimStart().StartsWith(\"[\") -and !$_.TrimStart().StartsWith($prefix) }) {
+        if (Test-Path -LiteralPath $f) {
+          $text = Get-Content -LiteralPath $f -Raw -ErrorAction Stop
+          if ($text -split \"`r?`n\" | Where-Object { $_.TrimStart().StartsWith(\"[\") -and $_.TrimStart() -notmatch $allowedKey }) {
             Write-Warning \"Backup in $backup has unexpected keys, leaving folder views untouched\"
             return
           }
@@ -1407,10 +1407,10 @@
         foreach ($text in $saved) {
           # Only the admin that creates a file in Windows\\Temp can change it
           $tmp = \"$Env:SystemRoot\\Temp\\winutil-$([guid]::NewGuid()).reg\"
-          Set-Content -Path $tmp -Value $text -Encoding Unicode
+          Set-Content -LiteralPath $tmp -Value $text -Encoding Unicode -ErrorAction Stop
           reg import $tmp 2>&1 | Out-Null
           $restored = $restored -and $LASTEXITCODE -eq 0
-          Remove-Item -Path $tmp -Force -ErrorAction SilentlyContinue
+          Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue
         }
         if ($restored) {
           Write-Host \"Restored folder views from $backup\"
