@@ -4,7 +4,7 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const test = require('node:test');
 
-const workflow = fs.readFileSync(path.join(__dirname, '../workflows/close-discussion-on-pr.yaml'), 'utf8');
+const workflow = fs.readFileSync(path.join(__dirname, '../workflows/close-discussion-on-pr.yaml'), 'utf8').replace(/\r\n/g, '\n');
 const script = workflow.split('        run: |\n')[1]
   .split('        shell: bash')[0]
   .split('\n')
