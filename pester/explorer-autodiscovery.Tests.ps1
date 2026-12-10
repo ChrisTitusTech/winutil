@@ -88,7 +88,7 @@ Describe 'Explorer automatic folder discovery apply and undo' {
     }
 
     It 'does not back up again when the tweak is already applied' {
-        $script:existingKeys = $script:bagKeys + "$script:backup\Bags.reg"
+        $script:existingKeys = $script:bagKeys + "$script:backup\Bags.reg" + "$script:backup\Saved"
         Mock Get-ItemProperty { [pscustomobject]@{ FolderType = 'NotSpecified' } }
         Invoke-WinUtilTweaks -CheckBox 'WPFTweaksDisableExplorerAutoDiscovery'
         Should -Invoke reg -Times 0 -Exactly
@@ -104,7 +104,7 @@ Describe 'Explorer automatic folder discovery apply and undo' {
     }
 
     It 'preserves retry backups when apply follows a failed restore' {
-        $script:existingKeys = $script:bagKeys + "$script:backup\Bags.reg"
+        $script:existingKeys = $script:bagKeys + "$script:backup\Bags.reg" + "$script:backup\Saved"
         Mock Get-Content { "Windows Registry Editor Version 5.00`r`n`r`n[HKEY_CURRENT_USER\Software\Classes\Local Settings\Software\Microsoft\Windows\Shell\Bags]`r`n" }
         Mock reg { $global:LASTEXITCODE = 1 }
         Invoke-WinUtilTweaks -CheckBox 'WPFTweaksDisableExplorerAutoDiscovery' -undo $true
@@ -128,7 +128,7 @@ Describe 'Explorer automatic folder discovery apply and undo' {
     }
 
     It 'undo restores the backup and keeps it for another undo' {
-        $script:existingKeys = @("$script:backup\Bags.reg", "$script:backup\BagMRU.reg")
+        $script:existingKeys = @("$script:backup\Bags.reg", "$script:backup\BagMRU.reg", "$script:backup\Saved")
         Mock Get-Content { "Windows Registry Editor Version 5.00`r`n`r`n[HKEY_CURRENT_USER\Software\Classes\Local Settings\Software\Microsoft\Windows\Shell\Bags]`r`n" }
         Invoke-WinUtilTweaks -CheckBox 'WPFTweaksDisableExplorerAutoDiscovery' -undo $true
         Should -Invoke reg -Times 2 -Exactly -ParameterFilter { $Arguments[0] -eq 'import' -and $Arguments[1] -notlike "$script:backup*" }
@@ -136,7 +136,7 @@ Describe 'Explorer automatic folder discovery apply and undo' {
     }
 
     It 'undo leaves the current views alone when the backup has other keys' {
-        $script:existingKeys = $script:bagKeys + "$script:backup\Bags.reg"
+        $script:existingKeys = $script:bagKeys + "$script:backup\Bags.reg" + "$script:backup\Saved"
         Mock Get-Content { "Windows Registry Editor Version 5.00`r`n`r`n[HKEY_LOCAL_MACHINE\SOFTWARE\Test]`r`n" }
         Invoke-WinUtilTweaks -CheckBox 'WPFTweaksDisableExplorerAutoDiscovery' -undo $true
         Should -Invoke Remove-Item -Times 0 -Exactly
@@ -148,7 +148,7 @@ Describe 'Explorer automatic folder discovery apply and undo' {
         @{ Key = '-HKEY_CURRENT_USER\Software\Classes\Local Settings\Software\Microsoft\Windows\Shell\Bags' }
     ) {
         param($Key)
-        $script:existingKeys = $script:bagKeys + "$script:backup\Bags.reg"
+        $script:existingKeys = $script:bagKeys + "$script:backup\Bags.reg" + "$script:backup\Saved"
         $script:backupText = "Windows Registry Editor Version 5.00`r`n`r`n[$Key]`r`n"
         Mock Get-Content { $script:backupText }
         Invoke-WinUtilTweaks -CheckBox 'WPFTweaksDisableExplorerAutoDiscovery' -undo $true
@@ -157,7 +157,7 @@ Describe 'Explorer automatic folder discovery apply and undo' {
     }
 
     It 'reads backup paths literally and accepts descendants of both saved trees' {
-        $script:existingKeys = @("$script:backup\Bags.reg")
+        $script:existingKeys = @("$script:backup\Bags.reg", "$script:backup\Saved")
         Mock Get-Content { "Windows Registry Editor Version 5.00`r`n`r`n[HKEY_CURRENT_USER\Software\Classes\Local Settings\Software\Microsoft\Windows\Shell\Bags\1\Shell]`r`n[HKEY_CURRENT_USER\Software\Classes\Local Settings\Software\Microsoft\Windows\Shell\BagMRU\0]`r`n" }
         Invoke-WinUtilTweaks -CheckBox 'WPFTweaksDisableExplorerAutoDiscovery' -undo $true
         Should -Invoke Get-Content -Times 1 -Exactly -ParameterFilter { $LiteralPath -eq "$script:backup\Bags.reg" -and -not $Path }
@@ -165,10 +165,24 @@ Describe 'Explorer automatic folder discovery apply and undo' {
     }
 
     It 'does not clear current views when a backup cannot be read' {
-        $script:existingKeys = $script:bagKeys + "$script:backup\Bags.reg"
+        $script:existingKeys = $script:bagKeys + "$script:backup\Bags.reg" + "$script:backup\Saved"
         Mock Get-Content { Write-Error 'Backup read denied' }
         { Invoke-WinUtilTweaks -CheckBox 'WPFTweaksDisableExplorerAutoDiscovery' -undo $true } | Should -Throw '*Backup read denied*'
         Should -Invoke Remove-Item -Times 0 -Exactly
         Should -Invoke reg -Times 0 -Exactly
+    }
+
+    It 'rejects an interrupted snapshot on <Action> without changing live views' -TestCases @(
+        @{ Action = 'apply'; Undo = $false }
+        @{ Action = 'undo'; Undo = $true }
+    ) {
+        param($Action, $Undo)
+        # Bags exported, but BagMRU and the completion marker were never written.
+        $script:existingKeys = $script:bagKeys + "$script:backup\Bags.reg"
+        Invoke-WinUtilTweaks -CheckBox 'WPFTweaksDisableExplorerAutoDiscovery' -undo $Undo
+        Should -Invoke Remove-Item -Times 0 -Exactly
+        Should -Invoke New-ItemProperty -Times 0 -Exactly
+        Should -Invoke reg -Times 0 -Exactly
+        Should -Invoke Write-Warning -Times 1 -Exactly -ParameterFilter { $Message -like '*incomplete*' }
     }
 }

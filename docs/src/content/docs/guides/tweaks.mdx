@@ -44,7 +44,7 @@ While applying or undoing tweaks, the tab shows a spinner and live status. The t
 * **Select Tweaks to Remove**: Choose the tweaks you want to disable or remove.
 * **Undo Tweaks**: Click **Undo Selected Tweaks** at the bottom of the screen to apply the changes.
 
-**File Explorer Automatic Folder Discovery - Disable** saves the original folder views in `%LocalAppData%\winutil\FolderViews` before clearing them. Repeated apply and undo preserve that first snapshot, including an originally empty view database, so a failed restore can be retried. Without a backup, undo resets Explorer to its default views. To capture a new baseline, restore the saved views first, then remove the backup folder before applying the tweak again. Sign out and back in, or restart, after applying or undoing this tweak.
+**File Explorer Automatic Folder Discovery - Disable** saves the original folder views in `%LocalAppData%\winutil\FolderViews` before clearing them. Repeated apply and undo preserve that first snapshot, including an originally empty view database, so a failed restore can be retried. Incomplete snapshots are rejected before any current views are cleared. Without a backup, undo resets Explorer to its default views. To capture a new baseline, restore the saved views first, then remove the backup folder before applying the tweak again. Sign out and back in, or restart, after applying or undoing this tweak.
 
 Undo restores a service default only when its current startup type matches the type applied by the tweak. Other current startup types are preserved and logged as a warning. WinUtil does not track whether a matching startup type was set before the tweak, so undo can also reset a service that already had that type.
 

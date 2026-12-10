@@ -1316,7 +1316,11 @@
 
       # Save current folder views so undo can put them back
       $backup = \"$Env:LocalAppData\\winutil\\FolderViews\"
-      $hasBackup = (Test-Path -LiteralPath \"$backup\\Saved\") -or (Test-Path -LiteralPath \"$backup\\Bags.reg\") -or (Test-Path -LiteralPath \"$backup\\BagMRU.reg\")
+      $hasBackup = Test-Path -LiteralPath \"$backup\\Saved\"
+      if (!$hasBackup -and ((Test-Path -LiteralPath \"$backup\\Bags.reg\") -or (Test-Path -LiteralPath \"$backup\\BagMRU.reg\"))) {
+        Write-Warning \"The folder view backup in $backup is incomplete, leaving folder views untouched\"
+        return
+      }
       if (!$hasBackup) {
         New-Item -Path $backup -ItemType Directory -Force -ErrorAction Stop | Out-Null
         $saved = $true
@@ -1376,6 +1380,10 @@
       # Read the saved folder views once and check them before removing anything.
       # The checked copy is what gets imported, so the file can't be swapped in between
       $backup = \"$Env:LocalAppData\\winutil\\FolderViews\"
+      if (!(Test-Path -LiteralPath \"$backup\\Saved\") -and ((Test-Path -LiteralPath \"$backup\\Bags.reg\") -or (Test-Path -LiteralPath \"$backup\\BagMRU.reg\"))) {
+        Write-Warning \"The folder view backup in $backup is incomplete, leaving folder views untouched\"
+        return
+      }
       $allowedKey = '^\\[HKEY_CURRENT_USER\\\\Software\\\\Classes\\\\Local Settings\\\\Software\\\\Microsoft\\\\Windows\\\\Shell\\\\(?:Bags|BagMRU)(?:\\\\[^\\]]*)?\\]\\s*$'
       $saved = @()
       foreach ($f in \"$backup\\Bags.reg\", \"$backup\\BagMRU.reg\") {
