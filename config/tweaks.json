@@ -1314,6 +1314,34 @@
       # Folder types lookup table
       $bagMRU = \"HKCU:\\Software\\Classes\\Local Settings\\Software\\Microsoft\\Windows\\Shell\\BagMRU\"
 
+      # Save current folder views so undo can put them back
+      $backup = \"$Env:LocalAppData\\winutil\\FolderViews\"
+      $hasBackup = Test-Path -LiteralPath \"$backup\\Saved\"
+      if (!$hasBackup -and ((Test-Path -LiteralPath \"$backup\\Bags.reg\") -or (Test-Path -LiteralPath \"$backup\\BagMRU.reg\"))) {
+        Write-Warning \"The folder view backup in $backup is incomplete, leaving folder views untouched\"
+        return
+      }
+      if (!$hasBackup) {
+        New-Item -Path $backup -ItemType Directory -Force -ErrorAction Stop | Out-Null
+        $saved = $true
+        if (Test-Path $bags) {
+          reg export \"HKCU\\Software\\Classes\\Local Settings\\Software\\Microsoft\\Windows\\Shell\\Bags\" \"$backup\\Bags.reg\" /y | Out-Null
+          $saved = $LASTEXITCODE -eq 0
+        }
+        if ($saved -and (Test-Path $bagMRU)) {
+          reg export \"HKCU\\Software\\Classes\\Local Settings\\Software\\Microsoft\\Windows\\Shell\\BagMRU\" \"$backup\\BagMRU.reg\" /y | Out-Null
+          $saved = $LASTEXITCODE -eq 0
+        }
+        if (!$saved) {
+          Remove-Item -LiteralPath $backup -Recurse -Force -ErrorAction SilentlyContinue
+          Write-Warning \"Could not back up folder views, leaving them untouched\"
+          return
+        }
+        # Also record an originally empty view database, and keep the first snapshot for retries
+        Set-Content -LiteralPath \"$backup\\Saved\" -Value 'Original folder views saved' -ErrorAction Stop
+        Write-Host \"Saved folder views to $backup\"
+      }
+
       # Flush Explorer view database. Explorer creates these keys only after a folder
       # view has been saved, so skip them when missing or already removed
       if (Test-Path $bags) {
@@ -1349,6 +1377,26 @@
       # Folder types lookup table
       $bagMRU = \"HKCU:\\Software\\Classes\\Local Settings\\Software\\Microsoft\\Windows\\Shell\\BagMRU\"
 
+      # Read the saved folder views once and check them before removing anything.
+      # The checked copy is what gets imported, so the file can't be swapped in between
+      $backup = \"$Env:LocalAppData\\winutil\\FolderViews\"
+      if (!(Test-Path -LiteralPath \"$backup\\Saved\") -and ((Test-Path -LiteralPath \"$backup\\Bags.reg\") -or (Test-Path -LiteralPath \"$backup\\BagMRU.reg\"))) {
+        Write-Warning \"The folder view backup in $backup is incomplete, leaving folder views untouched\"
+        return
+      }
+      $allowedKey = '^\\[HKEY_CURRENT_USER\\\\Software\\\\Classes\\\\Local Settings\\\\Software\\\\Microsoft\\\\Windows\\\\Shell\\\\(?:Bags|BagMRU)(?:\\\\[^\\]]*)?\\]\\s*$'
+      $saved = @()
+      foreach ($f in \"$backup\\Bags.reg\", \"$backup\\BagMRU.reg\") {
+        if (Test-Path -LiteralPath $f) {
+          $text = Get-Content -LiteralPath $f -Raw -ErrorAction Stop
+          if ($text -split \"`r?`n\" | Where-Object { $_.TrimStart().StartsWith(\"[\") -and $_.TrimStart() -notmatch $allowedKey }) {
+            Write-Warning \"Backup in $backup has unexpected keys, leaving folder views untouched\"
+            return
+          }
+          $saved += $text
+        }
+      }
+
       # Flush Explorer view database. Explorer creates these keys only after a folder
       # view has been saved, so skip them when missing or already removed
       if (Test-Path $bags) {
@@ -1359,6 +1407,26 @@
       if (Test-Path $bagMRU) {
         Remove-Item -Path $bagMRU -Recurse -Force
         Write-Host \"Removed $bagMRU\"
+      }
+
+      # Put back the folder views saved when the tweak was applied
+      if ($saved.Count -gt 0) {
+        $restored = $true
+        foreach ($text in $saved) {
+          # Only the admin that creates a file in Windows\\Temp can change it
+          $tmp = \"$Env:SystemRoot\\Temp\\winutil-$([guid]::NewGuid()).reg\"
+          Set-Content -LiteralPath $tmp -Value $text -Encoding Unicode -ErrorAction Stop
+          reg import $tmp 2>&1 | Out-Null
+          $restored = $restored -and $LASTEXITCODE -eq 0
+          Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue
+        }
+        if ($restored) {
+          Write-Host \"Restored folder views from $backup\"
+        } else {
+          Write-Warning \"Could not fully restore folder views, the backup is still in $backup\"
+        }
+      } else {
+        Write-Host \"No saved folder views found, Explorer will use default views\"
       }
 
       Write-Host Please sign out and back in, or restart your computer to apply the changes!
