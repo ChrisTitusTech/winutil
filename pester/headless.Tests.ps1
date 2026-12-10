@@ -486,6 +486,25 @@ exit 23
         }
     }
 
+    It "removes the temporary payload when runtime staging fails before copying it" {
+        . ([scriptblock]::Create($script:stagedRuntimeCommandFunction))
+        $source = Join-Path $TestDrive 'pending-payload.ps1'
+        $errorPath = Join-Path $TestDrive 'staging-error.txt'
+        Set-Content -LiteralPath $source -Value 'original source'
+        $encoded = New-WinUtilStagedRuntimeCommand -PayloadPath $source -ErrorPath $errorPath
+        $bootstrap = [Text.Encoding]::Unicode.GetString([Convert]::FromBase64String($encoded))
+        $bootstrapAst = [System.Management.Automation.Language.Parser]::ParseInput($bootstrap, [ref]$null, [ref]$null)
+        $exitStatement = $bootstrapAst.EndBlock.Statements | Where-Object { $_ -is [System.Management.Automation.Language.ExitStatementAst] }
+        Mock New-Item { throw 'Simulated runtime staging failure' }
+
+        # Run the actual bootstrap without its process exit, never creating a runtime on disk.
+        & ([scriptblock]::Create($bootstrap.Substring(0, $exitStatement.Extent.StartOffset)))
+
+        Get-Content -LiteralPath $errorPath | Should -Be 'Simulated runtime staging failure'
+        Test-Path -LiteralPath $source | Should -BeFalse
+        Should -Invoke New-Item -Times 1 -Exactly
+    }
+
     It "returns the elevated child's exit code for headless runs" {
         . ([scriptblock]::Create($script:startupProcessFunction))
         . ([scriptblock]::Create($script:fileLaunchArgumentsFunction))

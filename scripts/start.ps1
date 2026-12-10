@@ -249,6 +249,9 @@ try {
     try { [IO.File]::WriteAllText(`$launch.ErrorPath, `$_.Exception.Message) } catch { }
     `$childExitCode = 1
 } finally {
+    if (`$launch.PayloadPath) {
+        Remove-Item -LiteralPath `$launch.PayloadPath -Force -ErrorAction SilentlyContinue
+    }
     if (`$runtimeDirectory -and (`$null -eq `$child -or `$child.HasExited)) {
         `$resolvedPath = (Resolve-Path -LiteralPath `$runtimeDirectory.FullName -ErrorAction SilentlyContinue).ProviderPath
         if (`$resolvedPath -and (Split-Path -Parent `$resolvedPath).TrimEnd('\') -eq `$runtimeRoot.TrimEnd('\') -and
