@@ -39,6 +39,10 @@ function Invoke-WPFToggleAllCategories {
 
                 # Update the label to show the correct state
                 $categoryLabel = $categoryContainer.Children[0]
+                if ($sync.AppCategoryAutoExpanded) {
+                    $categoryName = $categoryLabel.Content -replace '^[+-] ', ''
+                    $sync.AppCategoryAutoExpanded.Remove($categoryName)
+                }
                 if ($categoryLabel.Content -like "$sourcePrefix*") {
                     $escapedSourcePrefix = [regex]::Escape($sourcePrefix)
                     $categoryLabel.Content = $categoryLabel.Content -replace "^$escapedSourcePrefix ", "$targetPrefix "
