@@ -18,9 +18,13 @@ function Get-WinUtilSelectedPackages {
 
     $packagesWinget = [System.Collections.ArrayList]::new()
     $packagesChoco = [System.Collections.ArrayList]::new()
+    $packagesWingetExact = [System.Collections.ArrayList]::new()
+    $packagesWingetProductCode = [System.Collections.ArrayList]::new()
     $packages = @{
         Winget = $packagesWinget
         Choco = $packagesChoco
+        WingetExact = $packagesWingetExact
+        WingetProductCode = $packagesWingetProductCode
     }
 
     function Add-PackageId {
@@ -48,17 +52,46 @@ function Get-WinUtilSelectedPackages {
         }
     }
 
+    function Add-WingetPackage {
+        param($Package)
+
+        $ids = @($Package.winget)
+        if ($Action -eq 'Uninstall' -and -not [string]::IsNullOrWhiteSpace([string]$Package.wingetLegacy)) {
+            $currentId = (($Package.winget -split ';')[-1]).Trim()
+            $ids = @()
+            foreach ($candidate in @($currentId, $Package.wingetLegacy)) {
+                $query = @('list', '--id', $candidate, '--exact', '--accept-source-agreements', '--disable-interactivity')
+                winget @query 2>&1 | Out-Null
+                if ($LASTEXITCODE -eq 0) { $ids = @($candidate); break }
+            }
+            if ($ids.Count -eq 0) {
+                $productCode = Get-WinUtilLegacyWingetProductCode -LegacyId $Package.wingetLegacy
+                if ($productCode) {
+                    $ids = @($productCode)
+                    if (-not $packagesWingetProductCode.Contains($productCode)) { $null = $packagesWingetProductCode.Add($productCode) }
+                }
+            }
+            if ($ids.Count -eq 0) { $ids = @($currentId) }
+            foreach ($id in $ids) {
+                if (-not $packagesWingetExact.Contains($id)) { $null = $packagesWingetExact.Add($id) }
+            }
+        }
+        foreach ($id in $ids) {
+            Add-PackageId -Target $packagesWinget -PackageId $id
+        }
+    }
+
     foreach ($package in $PackageList) {
         switch ($Preference) {
             "Choco" {
                 if ([string]::IsNullOrWhiteSpace([string]$package.choco) -or $package.choco -eq "na") {
-                    Add-PackageId -Target $packagesWinget -PackageId $package.winget
+                    Add-WingetPackage -Package $package
                 } else {
                     Add-PackageId -Target $packagesChoco -PackageId $package.choco
                 }
             }
             "Winget" {
-                Add-PackageId -Target $packagesWinget -PackageId $package.winget
+                Add-WingetPackage -Package $package
             }
         }
     }

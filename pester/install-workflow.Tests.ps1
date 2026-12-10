@@ -34,7 +34,7 @@ BeforeAll {
     function Install-WinUtilWinget { }
     function Install-WinUtilChoco { }
     function Install-WinUtilProgramWinget {
-        param($Action, $Programs)
+        param($Action, $Programs, [switch]$Exact, [switch]$ProductCode)
     }
     function Install-WinUtilProgramChoco {
         param($Action, $Programs)
@@ -361,7 +361,7 @@ Describe "Invoke-WPFUnInstall job body" {
         Should -Invoke Get-WinUtilSelectedPackages -Times 1 -Exactly -ParameterFilter { $Action -eq "Uninstall" }
 
         Should -Invoke -CommandName Install-WinUtilProgramWinget -Times 1 -Exactly -ParameterFilter {
-            $Action -eq "Uninstall" -and @($Programs)[0] -eq "Git.Git"
+            $Action -eq "Uninstall" -and @($Programs)[0] -eq "Git.Git" -and -not $Exact -and -not $ProductCode
         }
         Should -Invoke -CommandName Install-WinUtilProgramChoco -Times 1 -Exactly -ParameterFilter {
             $Action -eq "Uninstall" -and @($Programs)[0] -eq "vlc"
@@ -381,5 +381,18 @@ Describe "Invoke-WPFUnInstall job body" {
 
         $jobParameters = $script:capturedUninstallJob.Parameters
         { & $script:capturedUninstallJob.ScriptBlock @jobParameters } | Should -Throw "winget failed"
+    }
+
+    It 'passes verified legacy product-code metadata to the uninstaller' {
+        Mock Get-WinUtilSelectedPackages {
+            $code = 'SST.opencode_Microsoft.Winget.Source_8wekyb3d8bbwe'
+            @{ Winget = @($code); Choco = @(); WingetExact = @($code); WingetProductCode = @($code) }
+        }
+        Invoke-WPFUnInstall
+        $jobParameters = $script:capturedUninstallJob.Parameters
+        & $script:capturedUninstallJob.ScriptBlock @jobParameters
+        Should -Invoke Install-WinUtilProgramWinget -Times 1 -Exactly -ParameterFilter {
+            $Exact -and $ProductCode -and @($Programs)[0] -eq 'SST.opencode_Microsoft.Winget.Source_8wekyb3d8bbwe'
+        }
     }
 }

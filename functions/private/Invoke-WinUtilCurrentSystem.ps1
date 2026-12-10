@@ -71,6 +71,11 @@ Function Invoke-WinUtilCurrentSystem {
             $idColumnPattern = "(?im)(?<=^[^\r\n\p{M}\p{Cs}\p{Cf}]{$($idColumnStart - 1)}[^\S\r\n])$escapedPackageId(?=[^\S\r\n]|$)"
             if ($installedProgramText -match $packagePattern -or ($idColumnStart -and $installedProgramText -match $idColumnPattern)) {
                 Write-Output $app.Key
+            } elseif (-not [string]::IsNullOrWhiteSpace([string]$app.Value.wingetLegacy)) {
+                winget list --id $app.Value.wingetLegacy --exact --accept-source-agreements --disable-interactivity 2>&1 | Out-Null
+                if ($LASTEXITCODE -eq 0 -or (Get-WinUtilLegacyWingetProductCode -LegacyId $app.Value.wingetLegacy)) {
+                    Write-Output $app.Key
+                }
             }
         }
     }

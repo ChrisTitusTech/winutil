@@ -54,7 +54,9 @@ function Invoke-WPFUnInstall {
                 Step-WinUtilJob -Status "Uninstalling $program ($position/$totalPackages)" -Percent ([int](($completedPackages / $totalPackages) * 100))
 
                 $results += Measure-WinUtilStep -Scope "Uninstall" -Name "winget $program" -ScriptBlock {
-                    Install-WinUtilProgramWinget -Action Uninstall -Programs @($program)
+                    Install-WinUtilProgramWinget -Action Uninstall -Programs @($program) `
+                        -Exact:($packagesSorted['WingetExact'] -contains $program) `
+                        -ProductCode:($packagesSorted['WingetProductCode'] -contains $program)
                 }
                 $completedPackages++
                 Step-WinUtilJob -Status "Uninstalled $program ($completedPackages/$totalPackages)" -Percent ([int](($completedPackages / $totalPackages) * 100))
