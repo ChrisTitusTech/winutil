@@ -12,6 +12,12 @@ BeforeAll {
     function Initialize-TestStoreData {
         param([string[]]$Catalog)
 
+        New-Item -Path $script:localState -ItemType Directory -Force | Out-Null
+        # Use a known, protected DACL so runner inheritance and ACE ordering cannot race undo.
+        $sid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+        $acl = [System.Security.AccessControl.DirectorySecurity]::new()
+        $acl.SetSecurityDescriptorSddlForm("D:P(A;OICI;FA;;;$sid)")
+        Set-Acl -LiteralPath $script:localState -AclObject $acl
         New-Item -Path (Join-Path $script:localState 'JumpListIcons') -ItemType Directory -Force | Out-Null
         foreach ($name in $Catalog) {
             Set-Content -LiteralPath (Join-Path $script:localState $name) -Value 'catalog'
