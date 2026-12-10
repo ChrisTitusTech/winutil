@@ -237,7 +237,7 @@ Describe "Selection history (Ctrl+Z / Ctrl+Y)" {
 
     It "records preset changes even if resetting the controls fails" {
         $sync.selectedTweaks.Add('WPFTweaksWifi')
-        Mock Reset-WPFCheckBoxes { throw 'Control unavailable' } -ParameterFilter { $checkboxfilterpattern -eq 'WPFTweak*' }
+        Mock Reset-WPFCheckBoxes { if ($checkboxfilterpattern -eq 'WPFTweak*') { throw 'Control unavailable' } }
         { Invoke-WPFPresets -preset Standard -checkboxfilterpattern 'WPFTweak*' } | Should -Throw '*Control unavailable*'
         $sync.SelectionHistorySuspended | Should -BeFalse
         $sync.SelectionUndoStack.Count | Should -Be 1
