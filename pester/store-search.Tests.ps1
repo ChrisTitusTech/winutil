@@ -8,6 +8,10 @@ BeforeAll {
     $tweak = (Get-Content (Join-Path $repoRoot 'config/tweaks.json') -Raw | ConvertFrom-Json).WPFTweaksDisableStoreSearch
     $script:applyStoreSearch = [scriptblock]::Create($tweak.InvokeScript -join "`n")
     $script:undoStoreSearch = [scriptblock]::Create($tweak.UndoScript -join "`n")
+    $script:storeSearchCommands = @{}
+    foreach ($name in 'Test-Path', 'Get-Item', 'New-Item', 'New-ItemProperty', 'Remove-ItemProperty', 'Get-ChildItem') {
+        $script:storeSearchCommands[$name] = Get-Command $name -CommandType Cmdlet
+    }
 
     function Initialize-TestStoreData {
         param([string[]]$Catalog)
@@ -53,6 +57,13 @@ Describe 'Microsoft Store search results tweak' {
     BeforeEach {
         $script:testStatePath = 'TestRegistry:\' + [guid]::NewGuid().ToString('N')
         $script:statePath = 'HKCU:\Software\WinUtil\StoreSearch'
+        # Pester 6 requires explicit fallbacks for calls outside the registry shim.
+        Mock Test-Path { & $script:storeSearchCommands['Test-Path'] @PesterBoundParameters }
+        Mock Get-Item { & $script:storeSearchCommands['Get-Item'] @PesterBoundParameters }
+        Mock New-Item { & $script:storeSearchCommands['New-Item'] @PesterBoundParameters }
+        Mock New-ItemProperty { & $script:storeSearchCommands['New-ItemProperty'] @PesterBoundParameters }
+        Mock Remove-ItemProperty { & $script:storeSearchCommands['Remove-ItemProperty'] @PesterBoundParameters }
+        Mock Get-ChildItem { & $script:storeSearchCommands['Get-ChildItem'] @PesterBoundParameters }
         Mock Test-Path { Test-Path -LiteralPath $script:testStatePath } -ParameterFilter { $LiteralPath -eq $script:statePath }
         Mock Get-Item { Get-Item -LiteralPath $script:testStatePath } -ParameterFilter { $LiteralPath -eq $script:statePath }
         Mock New-Item { New-Item -Path $script:testStatePath -Force } -ParameterFilter { $Path -eq $script:statePath }
@@ -102,7 +113,7 @@ Describe 'Microsoft Store search results tweak' {
 
     It 'blocks catalog creation before enumerating the existing catalogs' {
         Initialize-TestStoreData -Catalog 'store.db'
-        $script:catalogSnapshot = @(Get-ChildItem -LiteralPath $script:localState -File)
+        $script:catalogSnapshot = @(& $script:storeSearchCommands['Get-ChildItem'] -LiteralPath $script:localState -File)
         Mock Get-ChildItem {
             Get-TestDenyRuleCount -Path $script:localState | Should -Be 1
             $script:catalogSnapshot
