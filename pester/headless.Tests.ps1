@@ -191,15 +191,20 @@ Describe "Headless entry point" {
         Get-WinUtilStoreRuntimePath (Join-Path $aliases 'pwsh.exe') | Should -Be 'C:\preview'
     }
 
-    It "copies the running package instead of asking the AppX catalog" {
+    It "resolves the selected Store runtime even inside a different packaged session" {
         . ([scriptblock]::Create($script:storeRuntimeFunction))
         . ([scriptblock]::Create($script:packagedProcessFunction))
         Mock Test-WinUtilPackagedProcess { $true }
-        Mock Get-AppxPackage { throw 'The Windows PowerShell compatibility host is unavailable.' }
+        Mock Get-AppxPackage {
+            @(
+                @{ PackageFamilyName = 'Microsoft.PowerShell_8wekyb3d8bbwe'; InstallLocation = 'C:\stable' }
+                @{ PackageFamilyName = 'Microsoft.PowerShellPreview_8wekyb3d8bbwe'; InstallLocation = 'C:\preview' }
+            )
+        }
         $aliases = Join-Path ([Environment]::GetFolderPath("LocalApplicationData")) "Microsoft\WindowsApps"
 
-        Get-WinUtilStoreRuntimePath (Join-Path $aliases 'pwsh.exe') | Should -Be $PSHOME
-        Should -Invoke Get-AppxPackage -Times 0 -Exactly
+        Get-WinUtilStoreRuntimePath (Join-Path $aliases 'Microsoft.PowerShell_8wekyb3d8bbwe\pwsh.exe') | Should -Be 'C:\stable'
+        Get-WinUtilStoreRuntimePath (Join-Path $aliases 'Microsoft.PowerShellPreview_8wekyb3d8bbwe\pwsh.exe') | Should -Be 'C:\preview'
     }
 
     It "chooses the same launch target when unelevated in either PowerShell edition" {
@@ -400,6 +405,35 @@ exit 23
         $bootstrap | Should -Match 'WinUtil-PowerShell-'
         $bootstrap | Should -Match 'ProgramFiles'
         $bootstrap | Should -Not -Match 'caller dir'
+    }
+
+    It "rejects a changed in-memory payload before executing the protected copy" -TestCases @(
+        @{ Tampered = $false }
+        @{ Tampered = $true }
+    ) {
+        param($Tampered)
+        . ([scriptblock]::Create($script:stagedRuntimeCommandFunction))
+        $source = Join-Path $TestDrive 'payload.ps1'
+        Set-Content -LiteralPath $source -Value 'original source'
+        $launch = @{ PayloadPath = $source; PayloadHash = (Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash }
+        if ($Tampered) { Set-Content -LiteralPath $source -Value 'substituted source' }
+        $runtimeDirectory = New-Item -Path (Join-Path $TestDrive 'protected') -ItemType Directory -Force
+        $scriptPath = $null
+        $encoded = New-WinUtilStagedRuntimeCommand
+        $bootstrap = [Text.Encoding]::Unicode.GetString([Convert]::FromBase64String($encoded))
+        $bootstrapAst = [System.Management.Automation.Language.Parser]::ParseInput($bootstrap, [ref]$null, [ref]$null)
+        $stagePayload = $bootstrapAst.Find({
+            param($node)
+            $node -is [System.Management.Automation.Language.IfStatementAst] -and $node.Extent.Text.StartsWith('if (-not $scriptPath)')
+        }, $true)
+        $stage = [scriptblock]::Create($stagePayload.Extent.Text)
+        if ($Tampered) {
+            { & $stage } | Should -Throw '*startup payload changed*'
+        } else {
+            & $stage
+            Get-Content -LiteralPath (Join-Path $runtimeDirectory.FullName 'winutil.ps1') | Should -Be 'original source'
+            Test-Path -LiteralPath $source | Should -BeFalse
+        }
     }
 
     It "returns the elevated child's exit code for headless runs" {

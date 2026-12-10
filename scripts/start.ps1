@@ -179,6 +179,7 @@ function New-WinUtilStagedRuntimeCommand {
     param(
         [string]$ScriptPath,
         [string]$PayloadPath,
+        [string]$PayloadHash,
         [hashtable]$Parameters = @{},
         [string]$ErrorPath
     )
@@ -186,6 +187,7 @@ function New-WinUtilStagedRuntimeCommand {
     $launchData = @{
         ScriptPath = $ScriptPath
         PayloadPath = $PayloadPath
+        PayloadHash = $PayloadHash
         Parameters = $Parameters
         ErrorPath = $ErrorPath
     }
@@ -225,6 +227,9 @@ try {
     if (-not `$scriptPath) {
         `$scriptPath = Join-Path `$runtimeDirectory.FullName "winutil.ps1"
         [IO.File]::Copy(`$launch.PayloadPath, `$scriptPath, `$true)
+        if (-not `$launch.PayloadHash -or (Get-FileHash -LiteralPath `$scriptPath -Algorithm SHA256).Hash -ne `$launch.PayloadHash) {
+            throw "The WinUtil startup payload changed before elevation."
+        }
         Remove-Item -LiteralPath `$launch.PayloadPath -Force -ErrorAction SilentlyContinue
     }
 
@@ -324,10 +329,8 @@ function Get-WinUtilStoreRuntimePath {
 
     if ($directory -ne $aliases -and -not $isFamilyAlias -and -not $isPackagePath) { return }
 
-    if (Test-WinUtilPackagedProcess) {
-        # A packaged PowerShell already owns the runtime about to be copied. Reading it from the
-        # AppX catalog can need the Windows PowerShell compatibility host, which is what goes
-        # away when 5.1 is removed as a feature on demand.
+    if ($directory -eq $PSHOME -and (Test-WinUtilPackagedProcess)) {
+        # Reuse this runtime only when it is the selected executable, not another Store edition.
         return $PSHOME
     }
 
@@ -427,6 +430,7 @@ function Invoke-WinUtilStartupProcess {
 
     $runtimeDirectory = $null
     $payloadPath = $null
+    $payloadHash = $null
     $startupErrorPath = $null
     $child = $null
     try {
@@ -437,11 +441,18 @@ function Invoke-WinUtilStartupProcess {
             # executable that runs as Administrator in a directory the caller can rewrite.
             if (-not $ScriptPath) {
                 $payloadPath = Join-Path ([IO.Path]::GetTempPath()) ("WinUtil-Payload-" + [guid]::NewGuid().ToString("N") + ".ps1")
-                [IO.File]::WriteAllText($payloadPath, (Get-WinUtilStartupScript))
+                $payloadBytes = [Text.Encoding]::UTF8.GetBytes((Get-WinUtilStartupScript))
+                $hasher = [Security.Cryptography.SHA256]::Create()
+                try {
+                    $payloadHash = [BitConverter]::ToString($hasher.ComputeHash($payloadBytes)).Replace('-', '')
+                } finally {
+                    $hasher.Dispose()
+                }
+                [IO.File]::WriteAllBytes($payloadPath, $payloadBytes)
             }
             $startupErrorPath = Join-Path ([IO.Path]::GetTempPath()) ("WinUtil-Startup-" + [guid]::NewGuid().ToString("N") + ".txt")
             Write-Host "WinUtil needs to be run as Administrator. Attempting to relaunch."
-            $arguments = "-NoProfile", "-EncodedCommand", (New-WinUtilStagedRuntimeCommand -ScriptPath $ScriptPath -PayloadPath $payloadPath -Parameters $Parameters -ErrorPath $startupErrorPath)
+            $arguments = "-NoProfile", "-EncodedCommand", (New-WinUtilStagedRuntimeCommand -ScriptPath $ScriptPath -PayloadPath $payloadPath -PayloadHash $payloadHash -Parameters $Parameters -ErrorPath $startupErrorPath)
             # Start-Process resolves an explicit working directory as a wildcard path.
             $workingDirectory = [System.Management.Automation.WildcardPattern]::Escape((Get-Location -PSProvider FileSystem).ProviderPath)
             $child = Start-Process -FilePath (Join-Path $RuntimeSource "pwsh.exe") -ArgumentList $arguments -WorkingDirectory $workingDirectory -Verb RunAs -PassThru -ErrorAction Stop
