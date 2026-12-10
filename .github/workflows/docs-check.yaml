@@ -1,0 +1,33 @@
+name: Docs build
+
+on:
+  pull_request:
+    paths:
+      - "docs/**"
+      - ".github/workflows/docs-check.yaml"
+  push:
+    branches: ["main"]
+    paths:
+      - "docs/**"
+      - ".github/workflows/docs-check.yaml"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Build docs container
+        working-directory: docs
+        run: docker compose build winutil-astro
+      - name: Build docs site
+        working-directory: docs
+        run: |
+          # The image runs as node (UID 1000), which needs write access to the bind mount.
+          sudo chown -R 1000:1000 .
+          docker compose run --rm winutil-astro npm run build
