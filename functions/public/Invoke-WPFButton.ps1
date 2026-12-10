@@ -191,8 +191,8 @@ function Invoke-WPFButtonAction {
                 $sync.configs.appxHashtable.Keys | ForEach-Object {$sync.$_.IsChecked = $true}
             } finally {
                 $sync.SelectionHistorySuspended = $wasSuspended
+                if ($trackHistory) { [void](Add-WinUtilSelectionHistory -BeforeSnapshot $beforeSnapshot) }
             }
-            if ($trackHistory) { [void](Add-WinUtilSelectionHistory -BeforeSnapshot $beforeSnapshot) }
         }
         "WPFClearAppxSelection" {
             $trackHistory = (-not $sync.SelectionHistorySuspended) -and (Get-Command Get-WinUtilSelectionSnapshot -ErrorAction SilentlyContinue)
@@ -203,8 +203,8 @@ function Invoke-WPFButtonAction {
                 $sync.configs.appxHashtable.Keys | ForEach-Object {$sync.$_.IsChecked = $false}
             } finally {
                 $sync.SelectionHistorySuspended = $wasSuspended
+                if ($trackHistory) { [void](Add-WinUtilSelectionHistory -BeforeSnapshot $beforeSnapshot) }
             }
-            if ($trackHistory) { [void](Add-WinUtilSelectionHistory -BeforeSnapshot $beforeSnapshot) }
         }
         "WPFGetInstalledAppx" {
             $installedAppxPackages = Get-WinUtilInstalledAPPX

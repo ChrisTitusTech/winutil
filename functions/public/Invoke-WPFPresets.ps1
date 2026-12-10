@@ -57,9 +57,8 @@ function Invoke-WPFPresets {
         Reset-WPFCheckBoxes -doToggles $false -checkboxfilterpattern $checkboxfilterpattern
     } finally {
         $sync.SelectionHistorySuspended = $wasSuspended
-    }
-
-    if ($trackHistory) {
-        [void](Add-WinUtilSelectionHistory -BeforeSnapshot $beforeSnapshot)
+        if ($trackHistory) {
+            [void](Add-WinUtilSelectionHistory -BeforeSnapshot $beforeSnapshot)
+        }
     }
 }

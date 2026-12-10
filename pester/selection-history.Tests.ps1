@@ -215,4 +215,33 @@ Describe "Selection history (Ctrl+Z / Ctrl+Y)" {
         }
         $sync.SelectionUndoStack.Count | Should -Be 3
     }
+
+    It "records partial AppX <Button> changes when a control is still missing" -TestCases @(
+        @{ Button = 'WPFSelectAllAppx'; Before = $false }
+        @{ Button = 'WPFClearAppxSelection'; Before = $true }
+    ) {
+        param($Button, $Before)
+        $sync.configs.appxHashtable = [ordered]@{ WPFAppxBingNews = @{}; WPFAppxMissing = @{} }
+        $sync.WPFAppxBingNews = New-TestSelectionControl WPFAppxBingNews
+        $sync.WPFAppxBingNews.IsChecked = $Before
+        $sync.SelectionUndoStack.Clear()
+
+        { Invoke-WPFButtonAction -Button $Button } | Should -Throw
+
+        $sync.SelectionHistorySuspended | Should -BeFalse
+        $sync.SelectionUndoStack.Count | Should -Be 1
+        ($sync.selectedAppx -contains 'WPFAppxBingNews') | Should -Be (-not $Before)
+        (Invoke-WinUtilSelectionHistory -Action Undo) | Should -BeTrue
+        ($sync.selectedAppx -contains 'WPFAppxBingNews') | Should -Be $Before
+    }
+
+    It "records preset changes even if resetting the controls fails" {
+        $sync.selectedTweaks.Add('WPFTweaksWifi')
+        Mock Reset-WPFCheckBoxes { throw 'Control unavailable' } -ParameterFilter { $checkboxfilterpattern -eq 'WPFTweak*' }
+        { Invoke-WPFPresets -preset Standard -checkboxfilterpattern 'WPFTweak*' } | Should -Throw '*Control unavailable*'
+        $sync.SelectionHistorySuspended | Should -BeFalse
+        $sync.SelectionUndoStack.Count | Should -Be 1
+        (Invoke-WinUtilSelectionHistory -Action Undo) | Should -BeTrue
+        $sync.selectedTweaks | Should -Be @('WPFTweaksWifi')
+    }
 }
