@@ -164,6 +164,17 @@ Describe "Headless entry point" {
         $result | Should -BeExactly $loadedSource
     }
 
+    It 'captures only WinUtil when an enclosing wrapper has other statements' {
+        $loadedSource = $script:startupSourceFunction + [Environment]::NewLine + 'Get-WinUtilStartupScript'
+        $wrapper = "'wrapper-before'; & {`n$loadedSource`n}; 'wrapper-after'"
+        $result = @(& ([scriptblock]::Create($wrapper)))
+        $result | Should -HaveCount 3
+        $result[0] | Should -Be 'wrapper-before'
+        $result[1].Trim() | Should -BeExactly $loadedSource.Trim()
+        $result[2] | Should -Be 'wrapper-after'
+        $result[1] | Should -Not -Match 'wrapper-before|wrapper-after'
+    }
+
     It "chooses the selected Store alias without loading AppX" {
         . ([scriptblock]::Create($script:storeRuntimeFunction))
         . ([scriptblock]::Create($script:packagedProcessFunction))

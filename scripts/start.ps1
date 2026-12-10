@@ -320,10 +320,12 @@ function Get-WinUtilPackagePath {
 }
 
 function Get-WinUtilStartupScript {
-    # The function's root AST holds WinUtil's source even when the caller invoked it with Invoke-Expression.
-    $source = $MyInvocation.MyCommand.ScriptBlock.Ast
-    while ($source.Parent) { $source = $source.Parent }
-    return $source.Extent.Text
+    # Stop at WinUtil's enclosing block, excluding any wrapper that invoked it.
+    $source = $MyInvocation.MyCommand.ScriptBlock.Ast.Parent
+    while ($source -and $source -isnot [System.Management.Automation.Language.ScriptBlockAst]) {
+        $source = $source.Parent
+    }
+    return $source.GetScriptBlock().ToString()
 }
 
 function Get-WinUtilStoreAliasTarget {
