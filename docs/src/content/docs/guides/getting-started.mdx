@@ -25,7 +25,7 @@ Windows 10 is not supported by WinUtil. Windows 10 reached the end of support on
 
 WinUtil isn't installed on your PC. It runs directly from PowerShell as a script, so it doesn't add a shortcut or Start menu entry. Run the launch command again each time you want to use it.
 
-WinUtil prefers PowerShell 7 from PATH when it requests administrator access. If that PowerShell is the Microsoft Store edition, WinUtil elevates it first and that process stages the runtime under Program Files, so the copy that runs as administrator is never written by the user. If WinUtil starts in an already elevated Store session, it stages the copy and launches it in the same console.
+WinUtil prefers PowerShell 7 from PATH when it requests administrator access. If that PowerShell is the Microsoft Store edition, WinUtil elevates it first and that process stages the runtime under Program Files, so an unelevated caller cannot replace the copy that runs as administrator. If WinUtil starts in an already elevated Store session, it stages the copy and launches it in the same console.
 
 ### Step 1: Open PowerShell as Administrator
 
