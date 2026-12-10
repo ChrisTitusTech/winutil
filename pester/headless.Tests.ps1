@@ -66,6 +66,16 @@ BeforeAll {
             $node.Name -eq "Get-WinUtilStoreAliasTarget"
     }, $true).Extent.Text
 
+    $script:packagePathFunction = $startAst.Find({
+        param($node)
+        $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and
+            $node.Name -eq 'Get-WinUtilPackagePath'
+    }, $true).Extent.Text
+    . ([scriptblock]::Create($script:packagePathFunction))
+    . ([scriptblock]::Create($script:packagedProcessFunction))
+    . ([scriptblock]::Create($script:fileLaunchArgumentsFunction))
+    . ([scriptblock]::Create($script:unpackagedStartInfoFunction))
+
     . (Join-Path $script:functionRoot "private\Update-WinUtilSelections.ps1")
     . (Join-Path $script:functionRoot "public\Invoke-WPFImpex.ps1")
 
@@ -154,24 +164,29 @@ Describe "Headless entry point" {
         $result | Should -BeExactly $loadedSource
     }
 
-    It "chooses the registered runtime for the selected Store alias" {
+    It "chooses the selected Store alias without loading AppX" {
         . ([scriptblock]::Create($script:storeRuntimeFunction))
         . ([scriptblock]::Create($script:packagedProcessFunction))
         . ([scriptblock]::Create($script:storeAliasTargetFunction))
         Mock Test-WinUtilPackagedProcess { $false }
-        Mock Get-WinUtilStoreAliasTarget { $null }
-        Mock Get-AppxPackage {
-            @(
-                @{ PackageFamilyName = 'Microsoft.PowerShell_8wekyb3d8bbwe'; InstallLocation = 'C:\stable' }
-                @{ PackageFamilyName = 'Microsoft.PowerShellPreview_8wekyb3d8bbwe'; InstallLocation = 'C:\preview' }
-            )
+        $script:stableRuntime = Join-Path ([Environment]::GetFolderPath('ProgramFiles')) 'WindowsApps\Microsoft.PowerShell_7.7.1.0_x64__8wekyb3d8bbwe'
+        $script:previewRuntime = Join-Path ([Environment]::GetFolderPath('ProgramFiles')) 'WindowsApps\Microsoft.PowerShellPreview_7.8.0.0_x64__8wekyb3d8bbwe'
+        Mock Get-WinUtilStoreAliasTarget {
+            if ($Path -like '*PowerShellPreview*') { Join-Path $script:previewRuntime 'pwsh.exe' }
+            else { Join-Path $script:stableRuntime 'pwsh.exe' }
         }
+        Mock Get-WinUtilPackagePath {
+            if ($PackageFullName -like '*PowerShellPreview*') { $script:previewRuntime }
+            else { $script:stableRuntime }
+        }
+        Mock Get-AppxPackage { throw 'Windows PowerShell compatibility host unavailable' }
         $aliases = Join-Path ([Environment]::GetFolderPath("LocalApplicationData")) "Microsoft\WindowsApps"
 
-        Get-WinUtilStoreRuntimePath (Join-Path $aliases 'Microsoft.PowerShell_8wekyb3d8bbwe\pwsh.exe') | Should -Be 'C:\stable'
-        Get-WinUtilStoreRuntimePath (Join-Path $aliases 'Microsoft.PowerShellPreview_8wekyb3d8bbwe\pwsh.exe') | Should -Be 'C:\preview'
-        Get-WinUtilStoreRuntimePath (Join-Path $aliases 'pwsh.exe') | Should -Be 'C:\stable'
+        Get-WinUtilStoreRuntimePath (Join-Path $aliases 'Microsoft.PowerShell_8wekyb3d8bbwe\pwsh.exe') | Should -Be $script:stableRuntime
+        Get-WinUtilStoreRuntimePath (Join-Path $aliases 'Microsoft.PowerShellPreview_8wekyb3d8bbwe\pwsh.exe') | Should -Be $script:previewRuntime
+        Get-WinUtilStoreRuntimePath (Join-Path $aliases 'pwsh.exe') | Should -Be $script:stableRuntime
         Get-WinUtilStoreRuntimePath 'C:\standalone\pwsh.exe' | Should -BeNullOrEmpty
+        Should -Invoke Get-AppxPackage -Times 0 -Exactly
     }
 
     It "follows the flat Store alias when it resolves to a package" {
@@ -179,32 +194,52 @@ Describe "Headless entry point" {
         . ([scriptblock]::Create($script:packagedProcessFunction))
         . ([scriptblock]::Create($script:storeAliasTargetFunction))
         Mock Test-WinUtilPackagedProcess { $false }
-        Mock Get-AppxPackage {
-            @(
-                @{ PackageFamilyName = 'Microsoft.PowerShell_8wekyb3d8bbwe'; InstallLocation = 'C:\stable' }
-                @{ PackageFamilyName = 'Microsoft.PowerShellPreview_8wekyb3d8bbwe'; InstallLocation = 'C:\preview' }
-            )
-        }
-        Mock Get-WinUtilStoreAliasTarget { 'C:\preview\pwsh.exe' }
+        $script:previewRuntime = Join-Path ([Environment]::GetFolderPath('ProgramFiles')) 'WindowsApps\Microsoft.PowerShellPreview_7.8.0.0_x64__8wekyb3d8bbwe'
+        Mock Get-WinUtilStoreAliasTarget { Join-Path $script:previewRuntime 'pwsh.exe' }
+        Mock Get-WinUtilPackagePath { $script:previewRuntime }
         $aliases = Join-Path ([Environment]::GetFolderPath("LocalApplicationData")) "Microsoft\WindowsApps"
 
-        Get-WinUtilStoreRuntimePath (Join-Path $aliases 'pwsh.exe') | Should -Be 'C:\preview'
+        Get-WinUtilStoreRuntimePath (Join-Path $aliases 'pwsh.exe') | Should -Be $script:previewRuntime
     }
 
     It "resolves the selected Store runtime even inside a different packaged session" {
         . ([scriptblock]::Create($script:storeRuntimeFunction))
         . ([scriptblock]::Create($script:packagedProcessFunction))
+        . ([scriptblock]::Create($script:storeAliasTargetFunction))
         Mock Test-WinUtilPackagedProcess { $true }
-        Mock Get-AppxPackage {
-            @(
-                @{ PackageFamilyName = 'Microsoft.PowerShell_8wekyb3d8bbwe'; InstallLocation = 'C:\stable' }
-                @{ PackageFamilyName = 'Microsoft.PowerShellPreview_8wekyb3d8bbwe'; InstallLocation = 'C:\preview' }
-            )
-        }
+        $script:stableRuntime = Join-Path ([Environment]::GetFolderPath('ProgramFiles')) 'WindowsApps\Microsoft.PowerShell_7.7.1.0_x64__8wekyb3d8bbwe'
+        Mock Get-WinUtilStoreAliasTarget { Join-Path $script:stableRuntime 'pwsh.exe' }
+        Mock Get-WinUtilPackagePath { $script:stableRuntime }
         $aliases = Join-Path ([Environment]::GetFolderPath("LocalApplicationData")) "Microsoft\WindowsApps"
 
-        Get-WinUtilStoreRuntimePath (Join-Path $aliases 'Microsoft.PowerShell_8wekyb3d8bbwe\pwsh.exe') | Should -Be 'C:\stable'
-        Get-WinUtilStoreRuntimePath (Join-Path $aliases 'Microsoft.PowerShellPreview_8wekyb3d8bbwe\pwsh.exe') | Should -Be 'C:\preview'
+        Get-WinUtilStoreRuntimePath (Join-Path $aliases 'pwsh.exe') | Should -Be $script:stableRuntime
+    }
+
+    It "rejects a Store alias that resolves outside the protected package directory" {
+        . ([scriptblock]::Create($script:storeRuntimeFunction))
+        . ([scriptblock]::Create($script:storeAliasTargetFunction))
+        Mock Get-WinUtilStoreAliasTarget { 'C:\user-writable\pwsh.exe' }
+        $alias = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Microsoft\WindowsApps\pwsh.exe'
+        { Get-WinUtilStoreRuntimePath $alias } | Should -Throw '*Could not resolve*'
+    }
+
+    It "accepts a registered Store runtime on another package volume" {
+        . ([scriptblock]::Create($script:storeRuntimeFunction))
+        . ([scriptblock]::Create($script:storeAliasTargetFunction))
+        $script:otherRuntime = 'D:\WindowsApps\Microsoft.PowerShell_7.7.1.0_x64__8wekyb3d8bbwe'
+        Mock Get-WinUtilStoreAliasTarget { "$script:otherRuntime\pwsh.exe" }
+        Mock Get-WinUtilPackagePath { $script:otherRuntime }
+        $alias = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Microsoft\WindowsApps\pwsh.exe'
+        Get-WinUtilStoreRuntimePath $alias | Should -Be $script:otherRuntime
+    }
+
+    It "rejects a copied package directory that differs from Windows registration" {
+        . ([scriptblock]::Create($script:storeRuntimeFunction))
+        . ([scriptblock]::Create($script:storeAliasTargetFunction))
+        Mock Get-WinUtilStoreAliasTarget { 'D:\WindowsApps\Microsoft.PowerShell_7.7.1.0_x64__8wekyb3d8bbwe\pwsh.exe' }
+        Mock Get-WinUtilPackagePath { 'C:\Program Files\WindowsApps\Microsoft.PowerShell_7.7.1.0_x64__8wekyb3d8bbwe' }
+        $alias = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Microsoft\WindowsApps\pwsh.exe'
+        { Get-WinUtilStoreRuntimePath $alias } | Should -Throw '*registered package location*'
     }
 
     It "chooses the same launch target when unelevated in either PowerShell edition" {
@@ -379,17 +414,21 @@ exit 23
         $script:mainScript | Should -Match "There is no preset called"
     }
 
-    It "elevates the package PowerShell so the runtime copy happens after UAC" {
+    It "uses the same Store staging bootstrap with Elevate=<Elevate>" -TestCases @(
+        @{ Elevate = $true }
+        @{ Elevate = $false }
+    ) {
+        param($Elevate)
         . ([scriptblock]::Create($script:startupProcessFunction))
         . ([scriptblock]::Create($script:stagedRuntimeCommandFunction))
         $testProcess = Start-Process -FilePath $env:ComSpec -ArgumentList '/D','/C','exit 0' -PassThru -Wait -WindowStyle Hidden
         Mock Start-Process { $testProcess }
         Mock Wait-Process {}
 
-        Invoke-WinUtilStartupProcess -Executable 'C:\bin\pwsh.exe' -RuntimeSource 'C:\store\runtime' -ScriptPath 'C:\winutil.ps1' -Parameters @{} -Elevate |
+        Invoke-WinUtilStartupProcess -Executable 'C:\bin\pwsh.exe' -RuntimeSource 'C:\store\runtime' -ScriptPath 'C:\winutil.ps1' -Parameters @{} -Elevate:$Elevate |
             Should -Be 0
         Should -Invoke Start-Process -Times 1 -Exactly -ParameterFilter {
-            $FilePath -eq 'C:\store\runtime\pwsh.exe' -and $Verb -eq 'RunAs' -and
+            $FilePath -eq 'C:\store\runtime\pwsh.exe' -and (($Elevate -and $Verb -eq 'RunAs') -or (-not $Elevate -and $NoNewWindow)) -and
                 $ArgumentList -contains '-EncodedCommand'
         }
         Should -Invoke Wait-Process -Times 1 -Exactly
