@@ -68,6 +68,8 @@ All commands run in a Docker container — there's no need to install Node or np
 
 [Docker](https://www.docker.com/) (with Compose) is required — install Docker Desktop (or Docker Engine + the `docker compose` plugin on Linux) and make sure the daemon is running before using any of the commands below.
 
+The `Docs build` GitHub Actions check runs the Docker Compose image and production builds on docs pull requests and matching pushes to `main`.
+
 All commands are run from the `docs/` directory, from a terminal:
 
 | Command                                          | Action                                           |

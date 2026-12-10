@@ -671,6 +671,8 @@ Import-Module Pester -RequiredVersion 5.8.0 -Force
 Invoke-Pester -Path 'pester/*.Tests.ps1' -Output Detailed -CI
 ```
 
+Docs changes also run the `Docs build` GitHub Actions check, which builds the image and production site with Docker Compose using `docs/Dockerfile` and `docs/docker-compose.yml`.
+
 ## Build Process
 
 ### Development Build
