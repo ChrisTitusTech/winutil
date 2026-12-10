@@ -128,6 +128,20 @@ Describe "Selection history (Ctrl+Z / Ctrl+Y)" {
         (Invoke-WinUtilSelectionHistory -Action Redo) | Should -BeFalse
     }
 
+    It "limits undo and redo checkbox resets to the tracked selection groups" {
+        Invoke-WPFSelectedCheckboxesUpdate -type Add -checkboxName WPFInstallchrome
+        foreach ($action in 'Undo', 'Redo') {
+            $script:resetCalls.Clear()
+            (Invoke-WinUtilSelectionHistory -Action $action) | Should -BeTrue
+            foreach ($name in 'WPFInstallchrome', 'WPFTweaksTelemetry', 'WPFFeatureHyperv', 'WPFAppxXbox') {
+                @($script:resetCalls | Where-Object { $name -like $_.pattern }).Count | Should -Be 1
+            }
+            foreach ($name in 'WPFWin11ISOInjectDrivers', 'WPFToggleDarkMode') {
+                @($script:resetCalls | Where-Object { $name -like $_.pattern }).Count | Should -Be 0
+            }
+        }
+    }
+
     It "records a preset batch operation as a single undo step" {
         Invoke-WPFPresets -preset "Standard" -checkboxfilterpattern "WPFTweak*"
         $sync.selectedTweaks.Count | Should -Be 2

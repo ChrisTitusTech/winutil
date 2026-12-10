@@ -127,7 +127,9 @@ function Invoke-WinUtilSelectionHistory {
         }
 
         if (Get-Command Reset-WPFCheckBoxes -ErrorAction SilentlyContinue) {
-            Reset-WPFCheckBoxes -doToggles $false
+            foreach ($pattern in 'WPFInstall*', 'WPFTweaks*', 'WPFFeature*', 'WPFAppx*') {
+                Reset-WPFCheckBoxes -doToggles $false -checkboxfilterpattern $pattern
+            }
         }
     } finally {
         $sync.SelectionHistorySuspended = $wasSuspended
