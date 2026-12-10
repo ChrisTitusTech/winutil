@@ -7,6 +7,11 @@ function Invoke-WPFSelectedCheckboxesUpdate ($type, $checkboxName) {
         '^WPFAppx'    { 'selectedAppx' }
     }
 
+    $trackHistory = ($listName -in @('selectedApps', 'selectedTweaks', 'selectedFeatures', 'selectedAppx')) -and
+        (-not $sync.SelectionHistorySuspended) -and
+        (Get-Command Get-WinUtilSelectionSnapshot -ErrorAction SilentlyContinue)
+    $beforeSnapshot = if ($trackHistory) { Get-WinUtilSelectionSnapshot } else { $null }
+
     $selectionChanged = $false
     if ($type -eq "Add") {
         if ($sync.$listName -notcontains $checkboxName) {
@@ -22,6 +27,10 @@ function Invoke-WPFSelectedCheckboxesUpdate ($type, $checkboxName) {
                 $selectionChanged = $true
             }
         }
+    }
+
+    if ($trackHistory -and $selectionChanged) {
+        [void](Add-WinUtilSelectionHistory -BeforeSnapshot $beforeSnapshot)
     }
 
     if ($listName -eq "selectedApps" -and $selectionChanged) {

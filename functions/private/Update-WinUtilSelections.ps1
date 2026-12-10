@@ -71,20 +71,27 @@ function Update-WinUtilSelections {
         return
     }
 
+    $trackHistory = (-not $sync.SelectionHistorySuspended) -and
+        (Get-Command Get-WinUtilSelectionSnapshot -ErrorAction SilentlyContinue)
+    $beforeSnapshot = if ($trackHistory) { Get-WinUtilSelectionSnapshot } else { $null }
+
     if ($Replace) {
         foreach ($listName in $nextSelections.Keys) {
             $sync[$listName] = $nextSelections[$listName]
         }
-        return
-    }
-
-    foreach ($listName in $nextSelections.Keys) {
-        foreach ($cbkey in $nextSelections[$listName]) {
-            # Appending, so the same entry can already be there: a preset and a config that both
-            # name it would otherwise select it twice
-            if ($sync.$listName -notcontains $cbkey) {
-                $sync.$listName.Add($cbkey)
+    } else {
+        foreach ($listName in $nextSelections.Keys) {
+            foreach ($cbkey in $nextSelections[$listName]) {
+                # Appending, so the same entry can already be there: a preset and a config that both
+                # name it would otherwise select it twice
+                if ($sync.$listName -notcontains $cbkey) {
+                    $sync.$listName.Add($cbkey)
+                }
             }
         }
+    }
+
+    if ($trackHistory) {
+        [void](Add-WinUtilSelectionHistory -BeforeSnapshot $beforeSnapshot)
     }
 }

@@ -35,16 +35,27 @@ function Invoke-WPFGetInstalled {
         Invoke-WPFUIThread -Parameters @{ Checkbox = $Checkbox; Found = $found } -ScriptBlock {
             param($Checkbox, $Found)
 
-            if ($Checkbox -eq "winget") {
-                foreach ($name in $Found) {
-                    if (-not $sync.selectedApps.Contains($name)) {
-                        $sync.selectedApps.Add($name)
+            $trackHistory = (-not $sync.SelectionHistorySuspended) -and (Get-Command Get-WinUtilSelectionSnapshot -ErrorAction SilentlyContinue)
+            $beforeSnapshot = if ($trackHistory) { Get-WinUtilSelectionSnapshot } else { $null }
+            $wasSuspended = [bool]$sync.SelectionHistorySuspended
+            $sync.SelectionHistorySuspended = $true
+            try {
+                if ($Checkbox -eq "winget") {
+                    foreach ($name in $Found) {
+                        if (-not $sync.selectedApps.Contains($name)) {
+                            $sync.selectedApps.Add($name)
+                        }
+                    }
+                    Reset-WPFCheckBoxes -checkboxfilterpattern "WPFInstall*"
+                } else {
+                    foreach ($name in $Found) {
+                        $sync.$name.ischecked = $true
                     }
                 }
-                Reset-WPFCheckBoxes -checkboxfilterpattern "WPFInstall*"
-            } else {
-                foreach ($name in $Found) {
-                    $sync.$name.ischecked = $true
+            } finally {
+                $sync.SelectionHistorySuspended = $wasSuspended
+                if ($trackHistory) {
+                    [void](Add-WinUtilSelectionHistory -BeforeSnapshot $beforeSnapshot)
                 }
             }
         }
