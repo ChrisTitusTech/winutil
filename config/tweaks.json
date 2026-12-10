@@ -1263,6 +1263,23 @@
     ],
     "link": "https://winutil.christitus.com/code-reference/tweaks/z--advanced-tweaks---caution/disablesearchindexing"
   },
+  "WPFTweaksDisableFax": {
+    "Content": "Fax Service - Disable",
+    "Description": "Stops and disables the Fax service, which Windows Fax and Scan uses to send and receive faxes. Warning: faxing from this PC stops working until you undo the tweak. Without the Windows Fax and Scan optional feature the service does not exist, and nothing changes. Undo sets the service back to Manual.",
+    "category": "z__Advanced Tweaks - CAUTION",
+    "panel": "1",
+    "service": [
+      {
+        "Name": "Fax",
+        "StartupType": "Disabled",
+        "OriginalType": "Manual"
+      }
+    ],
+    "InvokeScript": [
+      "$fax = Get-Service -Name Fax -ErrorAction SilentlyContinue\n      if ($fax -and $fax.StartType -eq 'Disabled' -and $fax.Status -ne 'Stopped') {\n        Stop-Service -Name Fax -Force -ErrorAction Stop\n      }"
+    ],
+    "link": "https://winutil.christitus.com/code-reference/tweaks/z--advanced-tweaks---caution/disablefax"
+  },
   "WPFTweaksDisableIPv6": {
     "Content": "IPv6 - Disable",
     "Description": "Disables IPv6.",
