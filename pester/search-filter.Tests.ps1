@@ -118,6 +118,7 @@ namespace Windows.Controls
     . (Join-Path $script:repoRoot "functions\private\Find-AppsByNameOrDescription.ps1")
     . (Join-Path $script:repoRoot "functions\private\Find-TweaksByNameOrDescription.ps1")
     . (Join-Path $script:repoRoot "functions\private\Get-WinUtilEntryToolTip.ps1")
+    . (Join-Path $script:repoRoot "functions\public\Invoke-WPFToggleAllCategories.ps1")
 
     function Write-WinUtilLog {
         param($Level, $Component, $Message)
@@ -204,6 +205,7 @@ namespace Windows.Controls
                         Content = "PowerToys"
                         Description = "A collection of system utilities"
                         Category = "Microsoft Tools"
+                        Foss = $true
                     }
                 }
             }
@@ -426,6 +428,64 @@ Describe "Find-AppsByNameOrDescription" {
         $utilityItem.Visibility | Should -Be ([Windows.Visibility]::Visible)
         $powerToysItem.Visibility | Should -Be ([Windows.Visibility]::Collapsed)
         $category.Visibility | Should -Be ([Windows.Visibility]::Visible)
+    }
+
+    It "filters by the FOSS flag and restores all apps when cleared" {
+        $openItem = New-WinUtilAppSearchItem -Tag "WPFInstallPowerToys"
+        $closedItem = New-WinUtilAppSearchItem -Tag "WPFInstallLiteral"
+        $category = New-WinUtilAppCategory -Label "- Tools" -Items @($openItem, $closedItem)
+        New-WinUtilAppSearchContext -Categories @($category)
+        $sync.WPFSearchChipOpenSource = [pscustomobject]@{ IsChecked = $true }
+
+        Find-AppsByNameOrDescription
+        $openItem.Visibility | Should -Be ([Windows.Visibility]::Visible)
+        $closedItem.Visibility | Should -Be ([Windows.Visibility]::Collapsed)
+
+        $sync.WPFSearchChipOpenSource.IsChecked = $false
+        Find-AppsByNameOrDescription
+        $openItem.Visibility | Should -Be ([Windows.Visibility]::Visible)
+        $closedItem.Visibility | Should -Be ([Windows.Visibility]::Visible)
+    }
+
+    It "preserves explicit <Action> All after the Open source filter is cleared" -TestCases @(
+        @{ Action = 'Expand'; ExpectedPrefix = '-'; ExpectedVisibility = 'Visible' }
+        @{ Action = 'Collapse'; ExpectedPrefix = '+'; ExpectedVisibility = 'Collapsed' }
+    ) {
+        param($Action, $ExpectedPrefix, $ExpectedVisibility)
+
+        $category = [System.Windows.Controls.StackPanel]::new()
+        if ($category.GetType().Assembly.GetName().Name -eq 'PresentationFramework') {
+            $label = [System.Windows.Controls.Label]::new()
+            $label.Content = '+ Tools'
+            $wrap = [System.Windows.Controls.WrapPanel]::new()
+            $app = [Windows.Controls.Border]::new()
+            $app.Tag = 'WPFInstallPowerToys'
+            $null = $wrap.Children.Add($app)
+        } else {
+            $app = New-WinUtilAppSearchItem -Tag 'WPFInstallPowerToys'
+            $fake = New-WinUtilAppCategory -Label '+ Tools' -Items @($app)
+            $label = $fake.Children[0]
+            $wrap = $fake.Children[1]
+            if (-not $category.PSObject.Properties['Visibility']) {
+                $category | Add-Member -NotePropertyName Visibility -NotePropertyValue ([Windows.Visibility]::Visible)
+            }
+        }
+        $null = $category.Children.Add($label)
+        $null = $category.Children.Add($wrap)
+        $wrap.Visibility = [Windows.Visibility]::Collapsed
+        New-WinUtilAppSearchContext -Categories @($category)
+        $sync.WPFSearchChipOpenSource = [pscustomobject]@{ IsChecked = $true }
+
+        Find-AppsByNameOrDescription
+        $sync.AppCategoryAutoExpanded.ContainsKey('Tools') | Should -BeTrue
+
+        Invoke-WPFToggleAllCategories -Action $Action
+        $sync.AppCategoryAutoExpanded.ContainsKey('Tools') | Should -BeFalse
+        $sync.WPFSearchChipOpenSource.IsChecked = $false
+        Find-AppsByNameOrDescription
+
+        $label.Content | Should -Be "$ExpectedPrefix Tools"
+        $wrap.Visibility | Should -Be ([Windows.Visibility]$ExpectedVisibility)
     }
 
     It "shows apps from every selected category when several chips are active" {
