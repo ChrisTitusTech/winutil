@@ -131,6 +131,12 @@ The interface itself lives in `Start-WinUtilUserInterface`, not here. See [Threa
 - CheckBoxes for options
 - ListBoxes for selections
 
+## Startup
+
+When unelevated, WinUtil resolves PowerShell 7 on PATH and falls back to Windows PowerShell. It elevates the selected executable directly. For a Store installation, it elevates the packaged PowerShell, which stages the unpackaged runtime under Program Files and starts WinUtil from it. Already elevated Windows PowerShell 5.1 and unpackaged PowerShell 7 run WinUtil directly. Already elevated Store PowerShell stages a runtime under Program Files and starts WinUtil in the same console.
+
+The packaged bootstrap stages the Store runtime under Program Files, starts the unpackaged child, waits for it, and removes the copy after the child exits. An unelevated caller cannot replace the executable in that protected location; an already elevated caller retains administrator access. The bootstrap preserves the caller's literal working directory and arguments, runs the original script with `-File` or the verified in-memory script copied into the runtime, and forwards the child's exit code. If the caller cancels its wait while the child is still active, the copy stays available to that child.
+
 ## Win11 Creator Architecture
 
 The **Win11 Creator** is a specialized subsystem within Winutil that creates customized Windows 11 ISOs. It operates independently of the main package installation and tweak system.

@@ -17,6 +17,64 @@ BeforeAll {
         $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and
             $node.Name -eq "New-WinUtilElevationCommand"
     }, $true).Extent.Text
+    $script:storeRuntimeFunction = $startAst.Find({
+        param($node)
+        $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and
+            $node.Name -eq "Get-WinUtilStoreRuntimePath"
+    }, $true).Extent.Text
+    $script:startupTargetFunction = $startAst.Find({
+        param($node)
+        $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and
+            $node.Name -eq "Get-WinUtilStartupTarget"
+    }, $true).Extent.Text
+    $script:startupProcessFunction = $startAst.Find({
+        param($node)
+        $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and
+            $node.Name -eq "Invoke-WinUtilStartupProcess"
+    }, $true).Extent.Text
+    $script:fileLaunchArgumentsFunction = $startAst.Find({
+        param($node)
+        $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and
+            $node.Name -eq "Get-WinUtilFileLaunchArguments"
+    }, $true).Extent.Text
+    $script:unpackagedStartInfoFunction = $startAst.Find({
+        param($node)
+        $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and
+            $node.Name -eq "New-WinUtilUnpackagedStartInfo"
+    }, $true).Extent.Text
+    $script:startupSourceFunction = $startAst.Find({
+        param($node)
+        $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and
+            $node.Name -eq "Get-WinUtilStartupScript"
+    }, $true).Extent.Text
+
+    $script:stagedRuntimeCommandFunction = $startAst.Find({
+        param($node)
+        $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and
+            $node.Name -eq "New-WinUtilStagedRuntimeCommand"
+    }, $true).Extent.Text
+
+    $script:packagedProcessFunction = $startAst.Find({
+        param($node)
+        $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and
+            $node.Name -eq "Test-WinUtilPackagedProcess"
+    }, $true).Extent.Text
+
+    $script:storeAliasTargetFunction = $startAst.Find({
+        param($node)
+        $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and
+            $node.Name -eq "Get-WinUtilStoreAliasTarget"
+    }, $true).Extent.Text
+
+    $script:packagePathFunction = $startAst.Find({
+        param($node)
+        $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and
+            $node.Name -eq 'Get-WinUtilPackagePath'
+    }, $true).Extent.Text
+    . ([scriptblock]::Create($script:packagePathFunction))
+    . ([scriptblock]::Create($script:packagedProcessFunction))
+    . ([scriptblock]::Create($script:fileLaunchArgumentsFunction))
+    . ([scriptblock]::Create($script:unpackagedStartInfoFunction))
 
     . (Join-Path $script:functionRoot "private\Update-WinUtilSelections.ps1")
     . (Join-Path $script:functionRoot "public\Invoke-WPFImpex.ps1")
@@ -34,6 +92,7 @@ BeforeAll {
     function Invoke-WPFFeatureInstall { }
     function Invoke-WPFInstall { }
     function Invoke-WPFAppxRemoval { }
+    function Get-AppxPackage { param($Name, [switch]$AllUsers, $ErrorAction) }
 }
 
 Describe "Headless entry point" {
@@ -81,14 +140,11 @@ Describe "Headless entry point" {
 
     It "passes hostile elevation parameter values as data instead of executable code" {
         . ([scriptblock]::Create($script:elevationCommandFunction))
-        $targetDirectory = Join-Path $TestDrive "O'Brien"
-        $targetScript = Join-Path $targetDirectory "target.ps1"
         $markerPath = Join-Path $TestDrive "injected.txt"
-        New-Item -ItemType Directory -Path $targetDirectory | Out-Null
-        'param([string]$Config) Write-Output $Config' | Set-Content -LiteralPath $targetScript
+        Mock Invoke-RestMethod { 'param([string]$Config) Write-Output $Config' }
         $hostileConfig = "'; Set-Content -LiteralPath '$markerPath' -Value injected; #"
 
-        $encodedCommand = New-WinUtilElevationCommand -ScriptPath $targetScript -Parameters @{ Config = $hostileConfig } -Headless
+        $encodedCommand = New-WinUtilElevationCommand -Parameters @{ Config = $hostileConfig } -Headless
         $bootstrap = [Text.Encoding]::Unicode.GetString([Convert]::FromBase64String($encodedCommand))
         $previousChildFlag = $env:WINUTIL_HEADLESS_CHILD
         try {
@@ -100,6 +156,190 @@ Describe "Headless entry point" {
         $bootstrap | Should -Not -Match ([regex]::Escape($hostileConfig))
         $output | Should -Be $hostileConfig
         Test-Path -LiteralPath $markerPath | Should -BeFalse
+    }
+
+    It "captures the loaded script when launched with Invoke-Expression" {
+        $loadedSource = $script:startupSourceFunction + [Environment]::NewLine + 'Get-WinUtilStartupScript'
+        $result = & { $loadedSource | Invoke-Expression }
+
+        $result | Should -BeExactly $loadedSource
+    }
+
+    It 'captures only WinUtil when an enclosing wrapper has other statements' {
+        $loadedSource = $script:startupSourceFunction + [Environment]::NewLine + 'Get-WinUtilStartupScript'
+        $wrapper = "'wrapper-before'; & {`n$loadedSource`n}; 'wrapper-after'"
+        $result = @(& ([scriptblock]::Create($wrapper)))
+        $result | Should -HaveCount 3
+        $result[0] | Should -Be 'wrapper-before'
+        $result[1].Trim() | Should -BeExactly $loadedSource.Trim()
+        $result[2] | Should -Be 'wrapper-after'
+        $result[1] | Should -Not -Match 'wrapper-before|wrapper-after'
+    }
+
+    It "chooses the selected Store alias without loading AppX" {
+        . ([scriptblock]::Create($script:storeRuntimeFunction))
+        . ([scriptblock]::Create($script:packagedProcessFunction))
+        . ([scriptblock]::Create($script:storeAliasTargetFunction))
+        Mock Test-WinUtilPackagedProcess { $false }
+        $script:stableRuntime = Join-Path ([Environment]::GetFolderPath('ProgramFiles')) 'WindowsApps\Microsoft.PowerShell_7.7.1.0_x64__8wekyb3d8bbwe'
+        $script:previewRuntime = Join-Path ([Environment]::GetFolderPath('ProgramFiles')) 'WindowsApps\Microsoft.PowerShellPreview_7.8.0.0_x64__8wekyb3d8bbwe'
+        Mock Get-WinUtilStoreAliasTarget {
+            if ($Path -like '*PowerShellPreview*') { Join-Path $script:previewRuntime 'pwsh.exe' }
+            else { Join-Path $script:stableRuntime 'pwsh.exe' }
+        }
+        Mock Get-WinUtilPackagePath {
+            if ($PackageFullName -like '*PowerShellPreview*') { $script:previewRuntime }
+            else { $script:stableRuntime }
+        }
+        Mock Get-AppxPackage { throw 'Windows PowerShell compatibility host unavailable' }
+        $aliases = Join-Path ([Environment]::GetFolderPath("LocalApplicationData")) "Microsoft\WindowsApps"
+
+        Get-WinUtilStoreRuntimePath (Join-Path $aliases 'Microsoft.PowerShell_8wekyb3d8bbwe\pwsh.exe') | Should -Be $script:stableRuntime
+        Get-WinUtilStoreRuntimePath (Join-Path $aliases 'Microsoft.PowerShellPreview_8wekyb3d8bbwe\pwsh.exe') | Should -Be $script:previewRuntime
+        Get-WinUtilStoreRuntimePath (Join-Path $aliases 'pwsh.exe') | Should -Be $script:stableRuntime
+        Get-WinUtilStoreRuntimePath 'C:\standalone\pwsh.exe' | Should -BeNullOrEmpty
+        Should -Invoke Get-AppxPackage -Times 0 -Exactly
+    }
+
+    It "follows the flat Store alias when it resolves to a package" {
+        . ([scriptblock]::Create($script:storeRuntimeFunction))
+        . ([scriptblock]::Create($script:packagedProcessFunction))
+        . ([scriptblock]::Create($script:storeAliasTargetFunction))
+        Mock Test-WinUtilPackagedProcess { $false }
+        $script:previewRuntime = Join-Path ([Environment]::GetFolderPath('ProgramFiles')) 'WindowsApps\Microsoft.PowerShellPreview_7.8.0.0_x64__8wekyb3d8bbwe'
+        Mock Get-WinUtilStoreAliasTarget { Join-Path $script:previewRuntime 'pwsh.exe' }
+        Mock Get-WinUtilPackagePath { $script:previewRuntime }
+        $aliases = Join-Path ([Environment]::GetFolderPath("LocalApplicationData")) "Microsoft\WindowsApps"
+
+        Get-WinUtilStoreRuntimePath (Join-Path $aliases 'pwsh.exe') | Should -Be $script:previewRuntime
+    }
+
+    It "resolves the selected Store runtime even inside a different packaged session" {
+        . ([scriptblock]::Create($script:storeRuntimeFunction))
+        . ([scriptblock]::Create($script:packagedProcessFunction))
+        . ([scriptblock]::Create($script:storeAliasTargetFunction))
+        Mock Test-WinUtilPackagedProcess { $true }
+        $script:stableRuntime = Join-Path ([Environment]::GetFolderPath('ProgramFiles')) 'WindowsApps\Microsoft.PowerShell_7.7.1.0_x64__8wekyb3d8bbwe'
+        Mock Get-WinUtilStoreAliasTarget { Join-Path $script:stableRuntime 'pwsh.exe' }
+        Mock Get-WinUtilPackagePath { $script:stableRuntime }
+        $aliases = Join-Path ([Environment]::GetFolderPath("LocalApplicationData")) "Microsoft\WindowsApps"
+
+        Get-WinUtilStoreRuntimePath (Join-Path $aliases 'pwsh.exe') | Should -Be $script:stableRuntime
+    }
+
+    It "rejects a Store alias that resolves outside the protected package directory" {
+        . ([scriptblock]::Create($script:storeRuntimeFunction))
+        . ([scriptblock]::Create($script:storeAliasTargetFunction))
+        Mock Get-WinUtilStoreAliasTarget { 'C:\user-writable\pwsh.exe' }
+        $alias = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Microsoft\WindowsApps\pwsh.exe'
+        { Get-WinUtilStoreRuntimePath $alias } | Should -Throw '*Could not resolve*'
+    }
+
+    It "accepts a registered Store runtime on another package volume" {
+        . ([scriptblock]::Create($script:storeRuntimeFunction))
+        . ([scriptblock]::Create($script:storeAliasTargetFunction))
+        $script:otherRuntime = 'D:\WindowsApps\Microsoft.PowerShell_7.7.1.0_x64__8wekyb3d8bbwe'
+        Mock Get-WinUtilStoreAliasTarget { "$script:otherRuntime\pwsh.exe" }
+        Mock Get-WinUtilPackagePath { $script:otherRuntime }
+        $alias = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Microsoft\WindowsApps\pwsh.exe'
+        Get-WinUtilStoreRuntimePath $alias | Should -Be $script:otherRuntime
+    }
+
+    It "rejects a copied package directory that differs from Windows registration" {
+        . ([scriptblock]::Create($script:storeRuntimeFunction))
+        . ([scriptblock]::Create($script:storeAliasTargetFunction))
+        Mock Get-WinUtilStoreAliasTarget { 'D:\WindowsApps\Microsoft.PowerShell_7.7.1.0_x64__8wekyb3d8bbwe\pwsh.exe' }
+        Mock Get-WinUtilPackagePath { 'C:\Program Files\WindowsApps\Microsoft.PowerShell_7.7.1.0_x64__8wekyb3d8bbwe' }
+        $alias = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Microsoft\WindowsApps\pwsh.exe'
+        { Get-WinUtilStoreRuntimePath $alias } | Should -Throw '*registered package location*'
+    }
+
+    It "chooses the same launch target when unelevated in either PowerShell edition" {
+        . ([scriptblock]::Create($script:startupTargetFunction))
+        . ([scriptblock]::Create($script:storeRuntimeFunction))
+        Mock Get-Command { [pscustomobject]@{ Source = 'C:\bin\pwsh.exe' } } -ParameterFilter { $Name -eq 'pwsh.exe' }
+        Mock Get-WinUtilStoreRuntimePath { 'C:\store-runtime' } -ParameterFilter { $Executable -eq 'C:\bin\pwsh.exe' }
+
+        foreach ($core in $false, $true) {
+            $target = Get-WinUtilStartupTarget -Elevated $false -Core $core
+            $target.Executable | Should -Be 'C:\bin\pwsh.exe'
+            $target.RuntimeSource | Should -Be 'C:\store-runtime'
+            $target.Elevate | Should -BeTrue
+        }
+
+        Mock Get-WinUtilStoreRuntimePath {} -ParameterFilter { $Executable -eq 'C:\bin\pwsh.exe' }
+        $target = Get-WinUtilStartupTarget -Elevated $false -Core $true
+        $target.Executable | Should -Be 'C:\bin\pwsh.exe'
+        $target.RuntimeSource | Should -BeNullOrEmpty
+    }
+
+    It "relaunches an elevated session only if it runs in packaged PowerShell 7" {
+        . ([scriptblock]::Create($script:startupTargetFunction))
+        function Test-WinUtilPackagedProcess { $false }
+        Mock Test-WinUtilPackagedProcess { $true }
+
+        (Get-WinUtilStartupTarget -Elevated $true -Core $false) | Should -BeNullOrEmpty
+        Should -Invoke Test-WinUtilPackagedProcess -Times 0 -Exactly
+        $target = Get-WinUtilStartupTarget -Elevated $true -Core $true
+        $target.RuntimeSource | Should -Be $PSHOME
+        [bool]$target.Elevate | Should -BeFalse
+
+        Mock Test-WinUtilPackagedProcess { $false }
+        (Get-WinUtilStartupTarget -Elevated $true -Core $true) | Should -BeNullOrEmpty
+    }
+
+    It "passes literal arguments and the working directory to the unpackaged child" {
+        if ($PSVersionTable.PSEdition -ne "Core") {
+            Set-ItResult -Skipped -Because "the unpackaged relaunch runs in PowerShell 7"
+            return
+        }
+
+        . ([scriptblock]::Create($script:fileLaunchArgumentsFunction))
+        . ([scriptblock]::Create($script:unpackagedStartInfoFunction))
+        $target = Join-Path $TestDrive "target O'Brien.ps1"
+        $literalDirectory = Join-Path $TestDrive 'folder[1]'
+        $otherDirectory = Join-Path $TestDrive 'folder1'
+        New-Item -ItemType Directory -Path $literalDirectory, $otherDirectory | Out-Null
+        Set-Content -LiteralPath (Join-Path $literalDirectory 'setup.json') -Value 'correct'
+        Set-Content -LiteralPath (Join-Path $otherDirectory 'setup.json') -Value 'wrong'
+        @'
+param([string]$Config, [string]$Preset, [switch]$Offline)
+[pscustomobject]@{
+    Config = $Config
+    Preset = $Preset
+    Offline = [bool]$Offline
+    SelectedConfig = Get-Content -LiteralPath '.\setup.json' -ErrorAction Stop
+} | ConvertTo-Json -Compress
+exit 2
+'@ | Set-Content -LiteralPath $target
+
+        $executable = Join-Path $PSHOME 'pwsh.exe'
+        Push-Location -LiteralPath $literalDirectory
+        try {
+            foreach ($configValue in @('.\setup.json', '-Offline', '$false', 'C:\a "literal"\')) {
+                $launch = New-WinUtilUnpackagedStartInfo -Executable $executable -ScriptPath $target -Parameters @{
+                    Config = $configValue
+                    Preset = 'Minimal'
+                    Offline = $true
+                }
+                $launch.RedirectStandardOutput = $true
+                $child = [Diagnostics.Process]::Start($launch)
+                try {
+                    $output = $child.StandardOutput.ReadToEnd()
+                    Wait-Process -InputObject $child -ErrorAction Stop
+                    $child.ExitCode | Should -Be 2
+                    $result = $output | ConvertFrom-Json
+                    $result.Config | Should -BeExactly $configValue
+                    $result.Preset | Should -BeExactly 'Minimal'
+                    $result.Offline | Should -BeTrue
+                    $result.SelectedConfig | Should -BeExactly 'correct'
+                } finally {
+                    $child.Dispose()
+                }
+            }
+        } finally {
+            Pop-Location
+        }
     }
 
     It "propagates direct -File codes without terminating a file-backed wrapper" {
@@ -152,6 +392,8 @@ exit 23
         & (Join-Path $script:repoRoot "Compile.ps1")
         $compiledPath = Join-Path $script:repoRoot "winutil.ps1"
         $missingConfig = Join-Path $TestDrive "missing-config.json"
+        $emptyConfig = Join-Path $TestDrive "empty-config.json"
+        Set-Content -LiteralPath $emptyConfig -Value '[]'
         $wrapperPath = Join-Path $TestDrive "compiled-winutil-wrapper.ps1"
         @'
 param([string]$WinUtilPath, [string]$MissingConfig)
@@ -165,6 +407,9 @@ exit 23
         foreach ($powerShellHost in $powerShellHosts) {
             & $powerShellHost -ExecutionPolicy Bypass -NoProfile -File $compiledPath -Config $missingConfig | Out-Null
             $LASTEXITCODE | Should -Be 1 -Because "$powerShellHost should propagate WinUtil's failed config import"
+
+            & $powerShellHost -ExecutionPolicy Bypass -NoProfile -File $compiledPath -Config $emptyConfig | Out-Null
+            $LASTEXITCODE | Should -Be 2 -Because "$powerShellHost should distinguish an empty config from a failure"
 
             $wrapperOutput = @(& $powerShellHost -ExecutionPolicy Bypass -NoProfile -File $wrapperPath -WinUtilPath $compiledPath -MissingConfig $missingConfig)
             $LASTEXITCODE | Should -Be 23 -Because "$powerShellHost should let the file-backed wrapper continue"
@@ -181,13 +426,97 @@ exit 23
         $script:mainScript | Should -Match "There is no preset called"
     }
 
-    It "waits for the elevated run and passes its code back" {
-        # Start-Process without -Wait returns immediately, so the caller would see success
-        # regardless of what the run did
-        $script:startScript | Should -Match '\$elevated = Start-Process[^\r\n]*-Wait -PassThru'
-        $script:startScript | Should -Match '\$env:WINUTIL_HEADLESS_CHILD = ''1'''
-        $script:startScript | Should -Match '\$global:LASTEXITCODE = \$elevated\.ExitCode[\s\S]*return \$elevated\.ExitCode'
-        $script:startScript | Should -Match 'if \(\$script:WinUtilIsFileProcess\) \{ exit \$elevated\.ExitCode \}'
+    It "uses the same Store staging bootstrap with Elevate=<Elevate>" -TestCases @(
+        @{ Elevate = $true }
+        @{ Elevate = $false }
+    ) {
+        param($Elevate)
+        . ([scriptblock]::Create($script:startupProcessFunction))
+        . ([scriptblock]::Create($script:stagedRuntimeCommandFunction))
+        $testProcess = Start-Process -FilePath $env:ComSpec -ArgumentList '/D','/C','exit 0' -PassThru -Wait -WindowStyle Hidden
+        Mock Start-Process { $testProcess }
+        Mock Wait-Process {}
+
+        Invoke-WinUtilStartupProcess -Executable 'C:\bin\pwsh.exe' -RuntimeSource 'C:\store\runtime' -ScriptPath 'C:\winutil.ps1' -Parameters @{} -Elevate:$Elevate |
+            Should -Be 0
+        Should -Invoke Start-Process -Times 1 -Exactly -ParameterFilter {
+            $FilePath -eq 'C:\store\runtime\pwsh.exe' -and (($Elevate -and $Verb -eq 'RunAs') -or (-not $Elevate -and $NoNewWindow)) -and
+                $ArgumentList -contains '-EncodedCommand'
+        }
+        Should -Invoke Wait-Process -Times 1 -Exactly
+    }
+
+    It "keeps caller paths out of the elevated command text" {
+        . ([scriptblock]::Create($script:stagedRuntimeCommandFunction))
+
+        $encoded = New-WinUtilStagedRuntimeCommand -ScriptPath 'C:\caller dir\winutil.ps1' -PayloadPath '' `
+            -Parameters @{ Config = 'C:\caller dir\empty.json' } -ErrorPath 'C:\caller dir\error.txt'
+        $bootstrap = [Text.Encoding]::Unicode.GetString([Convert]::FromBase64String($encoded))
+
+        $bootstrap | Should -Match 'WinUtil-PowerShell-'
+        $bootstrap | Should -Match 'ProgramFiles'
+        $bootstrap | Should -Not -Match 'caller dir'
+    }
+
+    It "rejects a changed in-memory payload before executing the protected copy" -TestCases @(
+        @{ Tampered = $false }
+        @{ Tampered = $true }
+    ) {
+        param($Tampered)
+        . ([scriptblock]::Create($script:stagedRuntimeCommandFunction))
+        $source = Join-Path $TestDrive 'payload.ps1'
+        Set-Content -LiteralPath $source -Value 'original source'
+        $launch = @{ PayloadPath = $source; PayloadHash = (Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash }
+        if ($Tampered) { Set-Content -LiteralPath $source -Value 'substituted source' }
+        $runtimeDirectory = New-Item -Path (Join-Path $TestDrive 'protected') -ItemType Directory -Force
+        $scriptPath = $null
+        $encoded = New-WinUtilStagedRuntimeCommand
+        $bootstrap = [Text.Encoding]::Unicode.GetString([Convert]::FromBase64String($encoded))
+        $bootstrapAst = [System.Management.Automation.Language.Parser]::ParseInput($bootstrap, [ref]$null, [ref]$null)
+        $stagePayload = $bootstrapAst.Find({
+            param($node)
+            $node -is [System.Management.Automation.Language.IfStatementAst] -and $node.Extent.Text.StartsWith('if (-not $scriptPath)')
+        }, $true)
+        $stage = [scriptblock]::Create($stagePayload.Extent.Text)
+        if ($Tampered) {
+            { & $stage } | Should -Throw '*startup payload changed*'
+        } else {
+            & $stage
+            Get-Content -LiteralPath (Join-Path $runtimeDirectory.FullName 'winutil.ps1') | Should -Be 'original source'
+            Test-Path -LiteralPath $source | Should -BeFalse
+        }
+    }
+
+    It "removes the temporary payload when runtime staging fails before copying it" {
+        . ([scriptblock]::Create($script:stagedRuntimeCommandFunction))
+        $source = Join-Path $TestDrive 'pending-payload.ps1'
+        $errorPath = Join-Path $TestDrive 'staging-error.txt'
+        Set-Content -LiteralPath $source -Value 'original source'
+        $encoded = New-WinUtilStagedRuntimeCommand -PayloadPath $source -ErrorPath $errorPath
+        $bootstrap = [Text.Encoding]::Unicode.GetString([Convert]::FromBase64String($encoded))
+        $bootstrapAst = [System.Management.Automation.Language.Parser]::ParseInput($bootstrap, [ref]$null, [ref]$null)
+        $exitStatement = $bootstrapAst.EndBlock.Statements | Where-Object { $_ -is [System.Management.Automation.Language.ExitStatementAst] }
+        Mock New-Item { throw 'Simulated runtime staging failure' }
+
+        # Run the actual bootstrap without its process exit, never creating a runtime on disk.
+        & ([scriptblock]::Create($bootstrap.Substring(0, $exitStatement.Extent.StartOffset)))
+
+        Get-Content -LiteralPath $errorPath | Should -Be 'Simulated runtime staging failure'
+        Test-Path -LiteralPath $source | Should -BeFalse
+        Should -Invoke New-Item -Times 1 -Exactly
+    }
+
+    It "returns the elevated child's exit code for headless runs" {
+        . ([scriptblock]::Create($script:startupProcessFunction))
+        . ([scriptblock]::Create($script:fileLaunchArgumentsFunction))
+        $testProcess = Start-Process -FilePath $env:ComSpec -ArgumentList '/D','/C','exit 2' -PassThru -Wait -WindowStyle Hidden
+        Mock Start-Process { $testProcess }
+        Mock Wait-Process {}
+
+        Invoke-WinUtilStartupProcess -Executable 'C:\bin\pwsh.exe' -ScriptPath 'C:\winutil.ps1' -Parameters @{ Config = 'empty.json' } -Elevate |
+            Should -Be 2
+        Should -Invoke Start-Process -Times 1 -Exactly -ParameterFilter { $FilePath -eq 'C:\bin\pwsh.exe' -and $Verb -eq 'RunAs' }
+        Should -Invoke Wait-Process -Times 1 -Exactly
     }
 }
 
