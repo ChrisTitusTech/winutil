@@ -71,6 +71,7 @@ Because the final script is concatenated, code cannot rely on runtime module imp
 - Long-running operations use runspaces or existing async patterns so the UI remains responsive.
 - User actions that opt into the job queue run one at a time with their selected inputs. Queued work can be reordered or cancelled, pauses during close confirmation, and is discarded when the window closes. ISO and USB jobs still refuse to queue.
 - UI updates from background work are dispatched back to the WPF UI thread.
+- Checkbox selection undo/redo keeps up to 50 snapshots on the UI thread. Imports, presets, and detection actions are single steps; live system toggles and applied Windows changes are excluded.
 - Every runspace logs to the timestamped `%LocalAppData%\winutil\logs` session file through `Write-WinUtilLog`, which shares one writer through `$sync`. Job output and the UI runspace's warnings, errors and `Write-Host` output are collected into it; console-only output such as banners and progress uses `Write-WinUtilHost`.
 - Declarative features such as apps, tweaks, presets, DNS providers, and navigation stay in `config/*.json` unless code is required.
 

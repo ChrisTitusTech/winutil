@@ -418,6 +418,10 @@ Update UI
 - `service`: Services to change
 - `OriginalValue/State`: For undo functionality
 
+## Checkbox selection history
+
+`Invoke-WinUtilSelectionHistory` restores snapshots of the four selection lists on `$sync`, with undo and redo stacks capped at 50 entries. Bulk selection changes suspend per-checkbox recording and save one snapshot for the action. `Update-WinUtilSelections` also records direct config imports. Restoring selections resets controls without running live toggle handlers or reversing Windows changes.
+
 ## Threading Model
 
 WinUtil runs on three kinds of thread, and each has one job:
