@@ -8,6 +8,8 @@ on:
 jobs:
   check-and-delete-file:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write # pushes the commit that removes winutil.ps1
 
     steps:
     - name: Checkout code
