@@ -92,6 +92,7 @@ BeforeAll {
     function Invoke-WPFFeatureInstall { }
     function Invoke-WPFInstall { }
     function Invoke-WPFAppxRemoval { }
+    function Get-AppxPackage { param($Name, [switch]$AllUsers, $ErrorAction) }
 }
 
 Describe "Headless entry point" {
