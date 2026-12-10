@@ -1535,7 +1535,7 @@
         "description": "Shell is an expanded context menu tool that adds extra functionality and customization options to the Windows context menu.",
         "link": "https://nilesoft.org/",
         "winget": "Nilesoft.Shell",
-        "foss": false
+        "foss": true
     },
     "systeminformer": {
         "category": "Pro Tools",
