@@ -18,7 +18,7 @@ if ((Get-Module Pester).Version -ne [version]"5.8.0") {
 Invoke-Pester -Path (Join-Path $env:WINUTIL_WPF_TEST_ROOT 'pester/search-filter.Tests.ps1') -Output Detailed -CI
 '@
             $encodedCommand = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($scriptText))
-            $output = & powershell.exe -NoLogo -NoProfile -NonInteractive -STA -EncodedCommand $encodedCommand 2>&1
+            $output = & powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -STA -EncodedCommand $encodedCommand 2>&1
             $result = $LASTEXITCODE
             Write-Host ($output -join [Environment]::NewLine)
             $result | Should -Be 0
