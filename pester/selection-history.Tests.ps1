@@ -7,6 +7,34 @@ BeforeAll {
     . (Join-Path $PSScriptRoot "..\functions\public\Invoke-WPFSelectedCheckboxesUpdate.ps1")
     . (Join-Path $PSScriptRoot "..\functions\public\Invoke-WPFPresets.ps1")
     . (Join-Path $PSScriptRoot "..\functions\private\Update-WinUtilSelections.ps1")
+    . (Join-Path $PSScriptRoot "..\functions\public\Invoke-WPFGetInstalled.ps1")
+    . (Join-Path $PSScriptRoot "..\functions\public\Invoke-WPFButton.ps1")
+
+    function Start-WinUtilJob {
+        param($Name, $Description, $Parameters, [scriptblock]$ScriptBlock)
+        & $ScriptBlock @Parameters
+    }
+    function Invoke-WPFUIThread {
+        param($Parameters, [scriptblock]$ScriptBlock)
+        & $ScriptBlock @Parameters
+    }
+    function Step-WinUtilJob { param($Status, $State) }
+    function Write-WinUtilLog { param($Component, $Message) }
+    function Test-WinUtilPackageManager { param([switch]$winget) 'installed' }
+    function Invoke-WinUtilCurrentSystem { param($CheckBox) }
+    function Get-WinUtilInstalledAPPX { }
+
+    function New-TestSelectionControl {
+        param([string]$Name)
+        $control = [pscustomobject]@{ Name = $Name; Checked = $false }
+        $control | Add-Member -MemberType ScriptProperty -Name IsChecked -Value { $this.Checked } -SecondValue {
+            param($value)
+            $this.Checked = $value
+            $change = if ($value) { 'Add' } else { 'Remove' }
+            Invoke-WPFSelectedCheckboxesUpdate -type $change -checkboxName $this.Name
+        }
+        return $control
+    }
 
     function Reset-WPFCheckBoxes {
         param(
@@ -36,6 +64,8 @@ Describe "Selection history (Ctrl+Z / Ctrl+Y)" {
             SelectionUndoStack        = [System.Collections.Generic.List[hashtable]]::new()
             SelectionRedoStack        = [System.Collections.Generic.List[hashtable]]::new()
             SelectionHistorySuspended = $false
+            preferences               = @{ packagemanager = 'Winget' }
+            ChocoRadioButton          = [pscustomobject]@{ IsChecked = $false }
             WPFselectedAppsButton     = [pscustomobject]@{ Content = "" }
             selectedAppsstackPanel    = [pscustomobject]@{ Children = [System.Collections.ArrayList]::new() }
             configs                   = @{
@@ -111,6 +141,56 @@ Describe "Selection history (Ctrl+Z / Ctrl+Y)" {
         Invoke-WPFSelectedCheckboxesUpdate -type "Add" -checkboxName "WPFToggleDarkMode"
         $sync.SelectionUndoStack.Count | Should -Be 0
         (Invoke-WinUtilSelectionHistory -Action Undo) | Should -BeFalse
+    }
+
+    It "records a replacement import after earlier checkbox changes" {
+        Invoke-WPFSelectedCheckboxesUpdate -type Add -checkboxName WPFInstallchrome
+        Update-WinUtilSelections -flatJson WPFInstallfirefox -Replace
+
+        $sync.SelectionUndoStack.Count | Should -Be 2
+        (Invoke-WinUtilSelectionHistory -Action Undo) | Should -BeTrue
+        $sync.selectedApps | Should -Be @('WPFInstallchrome')
+        (Invoke-WinUtilSelectionHistory -Action Redo) | Should -BeTrue
+        $sync.selectedApps | Should -Be @('WPFInstallfirefox')
+    }
+
+    It "records detected apps as one undo step" {
+        Mock Invoke-WinUtilCurrentSystem { 'WPFInstallchrome'; 'WPFInstallfirefox' }
+
+        Invoke-WPFGetInstalled -checkbox winget
+
+        $sync.selectedApps.Count | Should -Be 2
+        $sync.SelectionUndoStack.Count | Should -Be 1
+        (Invoke-WinUtilSelectionHistory -Action Undo) | Should -BeTrue
+        $sync.selectedApps.Count | Should -Be 0
+    }
+
+    It "records detected tweaks as one undo step" {
+        $sync.WPFTweaksTelemetry = New-TestSelectionControl WPFTweaksTelemetry
+        $sync.WPFTweaksWifi = New-TestSelectionControl WPFTweaksWifi
+        Mock Invoke-WinUtilCurrentSystem { 'WPFTweaksTelemetry'; 'WPFTweaksWifi' }
+
+        Invoke-WPFGetInstalled -checkbox tweaks
+
+        $sync.selectedTweaks.Count | Should -Be 2
+        $sync.SelectionUndoStack.Count | Should -Be 1
+        (Invoke-WinUtilSelectionHistory -Action Undo) | Should -BeTrue
+        $sync.selectedTweaks.Count | Should -Be 0
+    }
+
+    It "records detected AppX packages as one undo step" {
+        $sync.configs.appxHashtable.WPFAppxBingNews = [pscustomobject]@{ PackageId = 'news' }
+        $sync.configs.appxHashtable.WPFAppxWeather = [pscustomobject]@{ PackageId = 'weather' }
+        $sync.WPFAppxBingNews = New-TestSelectionControl WPFAppxBingNews
+        $sync.WPFAppxWeather = New-TestSelectionControl WPFAppxWeather
+        Mock Get-WinUtilInstalledAPPX { 'news'; 'weather' }
+
+        Invoke-WPFButtonAction -Button WPFGetInstalledAppx
+
+        $sync.selectedAppx.Count | Should -Be 2
+        $sync.SelectionUndoStack.Count | Should -Be 1
+        (Invoke-WinUtilSelectionHistory -Action Undo) | Should -BeTrue
+        $sync.selectedAppx.Count | Should -Be 0
     }
 
     It "caps the undo stack to MaxEntries" {

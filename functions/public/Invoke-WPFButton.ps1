@@ -210,9 +210,20 @@ function Invoke-WPFButtonAction {
             $installedAppxPackages = Get-WinUtilInstalledAPPX
             Invoke-WPFUIThread -Parameters @{ Installed = $installedAppxPackages } -ScriptBlock {
                 param($Installed)
-                foreach ($appx in $sync.configs.appxHashtable.GetEnumerator()) {
-                    if ($appx.Value.PackageId -in $Installed) {
-                        $sync.$($appx.Key).IsChecked = $true
+                $trackHistory = (-not $sync.SelectionHistorySuspended) -and (Get-Command Get-WinUtilSelectionSnapshot -ErrorAction SilentlyContinue)
+                $beforeSnapshot = if ($trackHistory) { Get-WinUtilSelectionSnapshot } else { $null }
+                $wasSuspended = [bool]$sync.SelectionHistorySuspended
+                $sync.SelectionHistorySuspended = $true
+                try {
+                    foreach ($appx in $sync.configs.appxHashtable.GetEnumerator()) {
+                        if ($appx.Value.PackageId -in $Installed) {
+                            $sync.$($appx.Key).IsChecked = $true
+                        }
+                    }
+                } finally {
+                    $sync.SelectionHistorySuspended = $wasSuspended
+                    if ($trackHistory) {
+                        [void](Add-WinUtilSelectionHistory -BeforeSnapshot $beforeSnapshot)
                     }
                 }
             }
