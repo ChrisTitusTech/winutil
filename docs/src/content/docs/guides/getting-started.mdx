@@ -231,7 +231,7 @@ You'll be asked whether to also bundle the last 7 days of WinUtil logs into a co
 
 ## Finding the logs
 
-Each WinUtil session writes its own log file to `%LocalAppData%\winutil\logs`, named `winutil_<date>_<time>.log`. When an operation finishes with errors or warnings and tells you to see the log, this is the file it means. You can also save a copy wherever you like with **Export Environment Report** by answering **Yes** when asked to include logs.
+Each WinUtil session writes its own log file to `%LocalAppData%\winutil\logs`, named `winutil_<date>_<time>.log`. When a job finishes with errors or warnings and the session log is open, the terminal prints `Session log: <full path>` below the job banner. Open that file to inspect the details. You can also save a copy wherever you like with **Export Environment Report** by answering **Yes** when asked to include logs.
 
 ## Getting help
 
