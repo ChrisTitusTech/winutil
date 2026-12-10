@@ -114,7 +114,11 @@ Describe 'OneDrive removal' {
         Should -Invoke Set-Service -Times 1 -Exactly -ParameterFilter { $Name -eq 'OneSyncSvc' }
     }
 
-    It 'restores permissions and reports a process stop failure' {
+    It 'restores permissions and reports a <ProcessName> stop failure' -TestCases @(
+        @{ ProcessName = 'Explorer' }, @{ ProcessName = 'FileCoAuth' }
+    ) {
+        param($ProcessName)
+        $script:explorer | Add-Member -MemberType NoteProperty -Name ProcessName -Value $ProcessName -Force
         New-Item -ItemType Directory -Path $script:oneDrivePath -Force | Out-Null
         Mock Stop-Process { throw 'Process stop denied' }
         { & $script:removeOneDrive } | Should -Throw '*Process stop denied*'
