@@ -17,7 +17,7 @@ jobs:
       contents: read  # Often needed for github-script
     steps:
       - name: Check PR Title for Type of Change
-        uses: actions/github-script@v9.0.0
+        uses: actions/github-script@v9
         with:
           script: |
             const { data: pr } = await github.rest.pulls.get({

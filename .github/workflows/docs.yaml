@@ -25,13 +25,13 @@ jobs:
       TZ: America/Chicago
     steps:
       - name: Checkout
-        uses: actions/checkout@v7.0.1
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
           persist-credentials: false
 
       - name: Install, build, and upload your site
-        uses: withastro/action@v6.1.4
+        uses: withastro/action@v6
         with:
           path: docs
 
@@ -45,4 +45,4 @@ jobs:
     steps:
       - name: Deploy to GitHub Pages
         id: deployment
-        uses: actions/deploy-pages@v5.0.1
+        uses: actions/deploy-pages@v5

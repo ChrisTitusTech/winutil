@@ -15,9 +15,7 @@ jobs:
       contents: write
     steps:
       - name: Checkout
-        uses: actions/checkout@v7.0.1
-        with:
-          persist-credentials: false
+        uses: actions/checkout@v7
 
       - name: Auto-approve PR
         if: github.event.pull_request.user.login == 'github-actions[bot]'
