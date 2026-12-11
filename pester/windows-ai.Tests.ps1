@@ -42,7 +42,6 @@ Describe 'Windows AI Recall host workaround' {
     BeforeEach {
         $script:savedExitCode = $global:LASTEXITCODE
         Mock Get-AppxPackage { }
-        Mock Get-LocalUser { [pscustomobject]@{ Sid = [pscustomobject]@{ Value = 'S-1-5-21-1234' } } }
         Mock New-Item { }
         Mock Remove-AppxPackage { }
         Mock Set-Service { }
@@ -64,6 +63,21 @@ Describe 'Windows AI Recall host workaround' {
         }
         Should -Invoke Disable-WindowsOptionalFeature -Times 0 -Exactly
         Should -Invoke Write-Host -Times 1 -Exactly -ParameterFilter { $Object -eq 'Windows AI Disabled' }
+    }
+
+    It 'marks the CoreAI package end of life for the SID of the running account' {
+        $script:coreAI = 'MicrosoftWindows.Client.CoreAI_1000.26100.1.0_x64__cw5n1h2txyewy'
+        Mock Get-AppxPackage { [pscustomobject]@{ PackageFullName = $script:coreAI } } -ParameterFilter {
+            $Name -eq 'MicrosoftWindows.Client.CoreAI'
+        }
+        $script:endOfLife = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Appx\AppxAllUserStore\EndOfLife\' +
+            [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value + '\' + $script:coreAI
+
+        & $script:windowsAI
+
+        # Get-LocalUser is left unmocked: it only knows local accounts, and its stub throws
+        Should -Invoke New-Item -Times 1 -Exactly -ParameterFilter { $Path -eq $script:endOfLife }
+        Should -Invoke Remove-AppxPackage -Times 1 -Exactly -ParameterFilter { $Package -eq $script:coreAI }
     }
 
     It 'disables only Recall in the running OS without restarting' {
