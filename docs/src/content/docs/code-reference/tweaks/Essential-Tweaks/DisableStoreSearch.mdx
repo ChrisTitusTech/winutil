@@ -1,6 +1,6 @@
 ---
 title: "Microsoft Store Recommended Search Results - Disable"
-description: "Will not display recommended Microsoft Store apps when searching for apps in the Start menu."
+description: "Blocks Store search catalogs and all new files directly in the Store LocalState folder. This may affect other Store functionality. Undo restores permissions saved by WinUtil; older restrictions without saved state are left unchanged."
 editUrl: false
 ---
 
@@ -11,14 +11,14 @@ This page is generated from [`config/tweaks.json`](https://github.com/ChrisTitus
 ```json title="config/tweaks.json"
   "WPFTweaksDisableStoreSearch": {
     "Content": "Microsoft Store Recommended Search Results - Disable",
-    "Description": "Will not display recommended Microsoft Store apps when searching for apps in the Start menu.",
+    "Description": "Blocks Store search catalogs and all new files directly in the Store LocalState folder. This may affect other Store functionality. Undo restores permissions saved by WinUtil; older restrictions without saved state are left unchanged.",
     "category": "Essential Tweaks",
     "panel": "1",
     "InvokeScript": [
-      "icacls \"$Env:LocalAppData\\Packages\\Microsoft.WindowsStore_8wekyb3d8bbwe\\LocalState\\store.db\" /deny *S-1-1-0:F"
+      "Set-WinUtilStoreSearch"
     ],
     "UndoScript": [
-      "icacls \"$Env:LocalAppData\\Packages\\Microsoft.WindowsStore_8wekyb3d8bbwe\\LocalState\\store.db\" /grant *S-1-1-0:F"
+      "Set-WinUtilStoreSearch -Undo"
     ],
   }
 ```
