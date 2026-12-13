@@ -166,7 +166,7 @@
         "choco": "na",
         "content": "BlurAutoClicker",
         "description": "An Auto-clicker with a few advanced features and generally better performance than popular alternatives.",
-        "link": "https://blur009.vercel.app/projects/blur-autoclicker/",
+        "link": "https://autoclicker.blur009.com/",
         "winget": "Blur009.BlurAutoClicker",
         "foss": true
     },
