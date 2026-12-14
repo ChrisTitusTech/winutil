@@ -67,6 +67,17 @@ export default function TableOfContents({ items }) {
 		};
 	}, []);
 
+	// Mouse clicks glide to the section; keyboard and modified clicks keep the browser's own jump.
+	const glide = (event) => {
+		const link = event.target.closest('a[href^="#"]');
+		const target = link && document.getElementById(link.hash.slice(1));
+		if (!target || !event.detail || event.button || event.ctrlKey || event.metaKey || event.shiftKey) return;
+		if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+		event.preventDefault();
+		target.scrollIntoView({ behavior: 'smooth' });
+		history.pushState(null, '', link.hash);
+	};
+
 	// Sub-sections only open under the section being read; closed ones stay mounted so they can slide shut.
 	const renderList = (list) => (
 		<ul>
@@ -94,7 +105,7 @@ export default function TableOfContents({ items }) {
 	);
 
 	return (
-		<nav className="docs-toc" aria-labelledby="docs-toc-heading">
+		<nav className="docs-toc" aria-labelledby="docs-toc-heading" onClick={glide}>
 			<h2 id="docs-toc-heading">On this page</h2>
 			<div className="docs-toc-progress" aria-hidden="true">
 				<span ref={progressRef} />
