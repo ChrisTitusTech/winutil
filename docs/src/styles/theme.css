@@ -65,6 +65,13 @@
 	--sl-color-hairline-shade: #ececec;
 }
 
+/* Keep Starlight's smaller mobile heading sizes at every width. */
+:root {
+	--sl-text-h2: var(--sl-text-3xl);
+	--sl-text-h3: var(--sl-text-2xl);
+	--sl-text-h4: var(--sl-text-xl);
+}
+
 /* Heading weight/tracking. */
 .sl-markdown-content :is(h1, h2, h3, h4, h5, h6) {
 	font-weight: 600;
