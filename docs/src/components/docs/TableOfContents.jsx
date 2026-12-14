@@ -1,4 +1,5 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import Icon from './Icon.jsx';
 import useActiveHeading from '../../hooks/useActiveHeading.js';
 
 export const flattenToc = (items) => items.flatMap((item) => [item, ...flattenToc(item.children)]);
@@ -10,6 +11,7 @@ export default function TableOfContents({ items }) {
 	const flat = flattenToc(items);
 	const active = useActiveHeading(flat.map((item) => item.slug));
 	const listRef = useRef(null);
+	const progressRef = useRef(null);
 	const [marker, setMarker] = useState(null);
 
 	useLayoutEffect(() => {
@@ -43,6 +45,28 @@ export default function TableOfContents({ items }) {
 		return () => observer.disconnect();
 	}, [active]);
 
+	// The reading progress bar is written straight to the element so scrolling doesn't re-render the list.
+	useEffect(() => {
+		let frame = 0;
+		const update = () => {
+			frame = 0;
+			const range = document.documentElement.scrollHeight - window.innerHeight;
+			const progress = range > 0 ? Math.min(window.scrollY / range, 1) : 1;
+			progressRef.current?.style.setProperty('transform', `scaleX(${progress})`);
+		};
+		const onScroll = () => {
+			if (!frame) frame = requestAnimationFrame(update);
+		};
+		update();
+		window.addEventListener('scroll', onScroll, { passive: true });
+		window.addEventListener('resize', onScroll, { passive: true });
+		return () => {
+			cancelAnimationFrame(frame);
+			window.removeEventListener('scroll', onScroll);
+			window.removeEventListener('resize', onScroll);
+		};
+	}, []);
+
 	// Sub-sections only open under the section being read; closed ones stay mounted so they can slide shut.
 	const renderList = (list) => (
 		<ul>
@@ -72,6 +96,9 @@ export default function TableOfContents({ items }) {
 	return (
 		<nav className="docs-toc" aria-labelledby="docs-toc-heading">
 			<h2 id="docs-toc-heading">On this page</h2>
+			<div className="docs-toc-progress" aria-hidden="true">
+				<span ref={progressRef} />
+			</div>
 			<div className="docs-toc-track" ref={listRef}>
 				{marker && (
 					<span
@@ -86,6 +113,10 @@ export default function TableOfContents({ items }) {
 				)}
 				{renderList(items)}
 			</div>
+			<a href="#_top" className="docs-toc-top">
+				<Icon name="up-arrow" />
+				Back to top
+			</a>
 		</nav>
 	);
 }

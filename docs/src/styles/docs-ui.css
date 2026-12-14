@@ -435,6 +435,21 @@ body[data-mobile-menu-expanded] .sidebar-pane {
 	text-transform: uppercase;
 	color: var(--sl-color-gray-3);
 }
+/* A hairline under the heading that fills as the page scrolls. */
+.docs-toc-progress {
+	height: 3px;
+	margin: 0 0.75rem 0.75rem;
+	overflow: hidden;
+	border-radius: 2px;
+	background: var(--sl-color-hairline-light);
+}
+.docs-toc-progress span {
+	display: block;
+	height: 100%;
+	background: linear-gradient(90deg, var(--sl-color-accent), var(--sl-color-accent-high));
+	transform: scaleX(0);
+	transform-origin: left;
+}
 .docs-toc-track {
 	position: relative;
 }
@@ -512,6 +527,25 @@ body[data-mobile-menu-expanded] .sidebar-pane {
 }
 .docs-toc .docs-toc-link[aria-current='true'] {
 	color: var(--sl-color-accent-high);
+}
+/* Back to top, under the list. */
+.docs-toc-top {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.4rem;
+	margin: 0.75rem 0 0;
+	padding: 0.4rem 0.75rem;
+	border-radius: var(--wu-radius-sm);
+	font-size: var(--sl-text-xs);
+	color: var(--sl-color-gray-3);
+	text-decoration: none;
+	transition:
+		color 0.15s ease,
+		background-color 0.15s ease;
+}
+.docs-toc-top:hover {
+	color: var(--sl-color-white);
+	background: var(--sl-color-gray-6);
 }
 .docs-toc-link {
 	display: block;
