@@ -42,6 +42,7 @@ export default defineConfig({
 				Sidebar: './src/components/overrides/Sidebar.astro',
 				MobileMenuToggle: './src/components/overrides/MobileMenuToggle.astro',
 				TableOfContents: './src/components/overrides/TableOfContents.astro',
+				TwoColumnContent: './src/components/overrides/TwoColumnContent.astro',
 				MobileTableOfContents: './src/components/overrides/MobileTableOfContents.astro',
 				PageTitle: './src/components/overrides/PageTitle.astro',
 				Pagination: './src/components/overrides/Pagination.astro',
