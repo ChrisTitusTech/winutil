@@ -2,7 +2,7 @@
 @import './fonts.css';
 
 :root {
-	--sl-font: 'Geist', var(--sl-font-system);
+	--sl-font: 'Geist Sans', var(--sl-font-system);
 	--sl-font-mono: 'JetBrains Mono Variable', var(--sl-font-system-mono);
 
 	/* WinUtil brand blue, matching the app logo (#0567ff). */
