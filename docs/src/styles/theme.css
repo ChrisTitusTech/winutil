@@ -65,6 +65,11 @@
 	--sl-color-hairline-shade: #ececec;
 }
 
+/* Pages without a sidebar share the landing sections' 72rem width so their edges line up. */
+:root:not([data-has-sidebar]) {
+	--sl-content-width: 72rem;
+}
+
 /* Keep Starlight's smaller mobile heading sizes at every width. */
 :root {
 	--sl-text-h2: var(--sl-text-3xl);
