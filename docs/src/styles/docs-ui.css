@@ -145,6 +145,26 @@
 		display: none;
 	}
 }
+/* On narrow screens the menu button goes last and boxed, matching the sidebar's menu button on docs pages. */
+@media (max-width: 49.99em) {
+	.docs-nav {
+		display: contents;
+	}
+	.docs-nav-mobile {
+		display: flex;
+		order: 1;
+		margin-inline-start: 0.5rem;
+	}
+	.docs-nav-mobile .docs-icon-button {
+		border: 1px solid var(--sl-color-hairline-light);
+		background: var(--sl-color-bg-nav);
+		color: var(--sl-color-white);
+	}
+	.docs-nav-mobile .docs-icon-button svg {
+		width: 1.25rem;
+		height: 1.25rem;
+	}
+}
 .docs-nav-link {
 	display: inline-flex;
 	align-items: center;
