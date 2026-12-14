@@ -3,6 +3,9 @@ import useActiveHeading from '../../hooks/useActiveHeading.js';
 
 export const flattenToc = (items) => items.flatMap((item) => [item, ...flattenToc(item.children)]);
 
+// Whether the entry is the active heading or one of its sections holds it.
+const holds = (item, slug) => item.slug === slug || item.children.some((child) => holds(child, slug));
+
 export default function TableOfContents({ items }) {
 	const flat = flattenToc(items);
 	const active = useActiveHeading(flat.map((item) => item.slug));
@@ -11,15 +14,60 @@ export default function TableOfContents({ items }) {
 
 	useLayoutEffect(() => {
 		if (!active) return;
+		const find = () => listRef.current?.querySelector(`a[href="#${CSS.escape(active)}"]`);
 		const place = () => {
-			const link = listRef.current?.querySelector(`a[href="#${CSS.escape(active)}"]`);
-			if (link) setMarker({ top: link.offsetTop, height: link.offsetHeight });
+			const link = find();
+			if (!link) return;
+			setMarker({
+				top: link.offsetTop,
+				left: link.offsetLeft,
+				width: link.offsetWidth,
+				height: link.offsetHeight,
+			});
 		};
 		place();
-		// Entries can rewrap when the window resizes, which moves the active one out from under the marker.
-		window.addEventListener('resize', place);
-		return () => window.removeEventListener('resize', place);
+		// Long lists run past the bottom of the screen, so scroll the active entry back into view.
+		const link = find();
+		const pane = link?.closest('.docs-toc-scroll');
+		if (link && pane) {
+			const rect = link.getBoundingClientRect();
+			const paneRect = pane.getBoundingClientRect();
+			if (rect.top < paneRect.top || rect.bottom > paneRect.bottom) {
+				const behavior = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
+				pane.scrollBy({ top: rect.top - paneRect.top - paneRect.height / 3, behavior });
+			}
+		}
+		// Groups sliding open or shut move the active entry, so keep the marker on it while the list resizes.
+		const observer = new ResizeObserver(place);
+		observer.observe(listRef.current.querySelector(':scope > ul'));
+		return () => observer.disconnect();
 	}, [active]);
+
+	// Sub-sections only open under the section being read; closed ones stay mounted so they can slide shut.
+	const renderList = (list) => (
+		<ul>
+			{list.map((item) => {
+				const open = holds(item, active);
+				return (
+					<li key={item.slug}>
+						<a
+							href={`#${item.slug}`}
+							className={`docs-toc-link docs-toc-depth-${item.depth}`}
+							title={item.text}
+							aria-current={item.slug === active ? 'true' : undefined}
+						>
+							{item.text}
+						</a>
+						{item.children.length > 0 && (
+							<div className="docs-toc-group" data-open={open || undefined} inert={!open}>
+								<div>{renderList(item.children)}</div>
+							</div>
+						)}
+					</li>
+				);
+			})}
+		</ul>
+	);
 
 	return (
 		<nav className="docs-toc" aria-labelledby="docs-toc-heading">
@@ -29,22 +77,14 @@ export default function TableOfContents({ items }) {
 					<span
 						className="docs-toc-marker"
 						aria-hidden="true"
-						style={{ transform: `translateY(${marker.top}px)`, height: marker.height }}
+						style={{
+							transform: `translate(${marker.left}px, ${marker.top}px)`,
+							width: marker.width,
+							height: marker.height,
+						}}
 					/>
 				)}
-				<ul>
-					{flat.map((item) => (
-						<li key={item.slug}>
-							<a
-								href={`#${item.slug}`}
-								className={`docs-toc-link docs-toc-depth-${item.depth}`}
-								aria-current={item.slug === active ? 'true' : undefined}
-							>
-								{item.text}
-							</a>
-						</li>
-					))}
-				</ul>
+				{renderList(items)}
 			</div>
 		</nav>
 	);

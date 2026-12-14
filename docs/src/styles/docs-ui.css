@@ -425,8 +425,10 @@ body[data-mobile-menu-expanded] .sidebar-pane {
 }
 
 /* ---------- Table of contents (wide screens) ---------- */
+/* Styled like the sidebar. */
 .docs-toc h2 {
-	margin: 0 0 0.75rem;
+	margin: 0 0 0.35rem;
+	padding: 0.25rem 0.75rem;
 	font-size: var(--sl-text-xs);
 	font-weight: 600;
 	letter-spacing: 0.07em;
@@ -436,22 +438,80 @@ body[data-mobile-menu-expanded] .sidebar-pane {
 .docs-toc-track {
 	position: relative;
 }
+.docs-toc-track > ul {
+	position: relative;
+}
 .docs-toc-track ul {
 	margin: 0;
 	padding: 0;
 	list-style: none;
+}
+/* Sub-section groups slide open and shut by animating their row from nothing to full height. */
+.docs-toc-group {
+	display: grid;
+	grid-template-rows: 0fr;
+	opacity: 0;
+	transition:
+		grid-template-rows 0.25s cubic-bezier(0.22, 1, 0.36, 1),
+		opacity 0.2s ease;
+}
+.docs-toc-group[data-open] {
+	grid-template-rows: 1fr;
+	opacity: 1;
+}
+.docs-toc-group > div {
+	min-height: 0;
+	overflow: hidden;
+}
+@media (prefers-reduced-motion: reduce) {
+	.docs-toc-group {
+		transition: none;
+	}
+}
+/* Sub-sections hang off a guide line, the same as nested groups in the sidebar. */
+.docs-toc-track ul ul {
+	margin: 0.125rem 0 0.25rem 0.75rem;
+	padding-inline-start: 0.5rem;
 	border-inline-start: 1px solid var(--sl-color-hairline-light);
 }
+/* The sidebar's active pill marks the current section and slides between entries. */
 .docs-toc-marker {
 	position: absolute;
 	top: 0;
-	left: -0.5px;
-	width: 2px;
-	border-radius: 1px;
-	background: var(--sl-color-accent);
+	left: 0;
+	border-radius: var(--wu-radius-sm);
+	background: hsl(var(--wu-accent-h) 100% 51% / 0.12);
+	box-shadow: inset 2px 0 0 var(--sl-color-accent);
 	transition:
 		transform 0.25s cubic-bezier(0.22, 1, 0.36, 1),
+		width 0.25s cubic-bezier(0.22, 1, 0.36, 1),
 		height 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+	.docs-toc-marker {
+		transition: none;
+	}
+}
+/* One line per entry; long ones are cut short and show in full on hover. */
+.docs-toc .docs-toc-link {
+	padding: 0.4rem 0.75rem;
+	overflow: hidden;
+	border-radius: var(--wu-radius-sm);
+	font-size: var(--sl-text-sm);
+	line-height: 1.4;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+	color: var(--sl-color-gray-2);
+	transition:
+		color 0.15s ease,
+		background-color 0.15s ease;
+}
+.docs-toc .docs-toc-link:not([aria-current]):hover {
+	color: var(--sl-color-white);
+	background: var(--sl-color-gray-6);
+}
+.docs-toc .docs-toc-link[aria-current='true'] {
+	color: var(--sl-color-accent-high);
 }
 .docs-toc-link {
 	display: block;
