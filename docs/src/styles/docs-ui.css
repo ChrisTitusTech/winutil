@@ -450,8 +450,35 @@ body[data-mobile-menu-expanded] .sidebar-pane {
 	transform: scaleX(0);
 	transform-origin: left;
 }
+/* Long lists scroll inside a box, with the edges fading out while there's more to see. */
 .docs-toc-track {
+	--fade-above: 0rem;
+	--fade-below: 0rem;
+
 	position: relative;
+	max-height: min(36rem, 100vh - 16rem);
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	scrollbar-width: thin;
+	scrollbar-color: var(--sl-color-gray-5) transparent;
+	mask-image: linear-gradient(
+		transparent,
+		#000 var(--fade-above),
+		#000 calc(100% - var(--fade-below)),
+		transparent
+	);
+}
+/* Lists whose main sections fit stay a plain list, whichever group is open. */
+.docs-toc-track[data-fits] {
+	max-height: none;
+	overflow-y: visible;
+	mask-image: none;
+}
+.docs-toc-track[data-more-above] {
+	--fade-above: 2rem;
+}
+.docs-toc-track[data-more-below] {
+	--fade-below: 2rem;
 }
 .docs-toc-track > ul {
 	position: relative;

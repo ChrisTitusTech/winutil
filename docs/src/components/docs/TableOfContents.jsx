@@ -28,9 +28,10 @@ export default function TableOfContents({ items }) {
 			});
 		};
 		place();
-		// Long lists run past the bottom of the screen, so scroll the active entry back into view.
+		// Bring the active entry back into view in whichever pane scrolls: the box, or the column when the box fits.
 		const link = find();
-		const pane = link?.closest('.docs-toc-scroll');
+		const box = listRef.current;
+		const pane = box.hasAttribute('data-fits') ? box.closest('.docs-toc-scroll') : box;
 		if (link && pane) {
 			const rect = link.getBoundingClientRect();
 			const paneRect = pane.getBoundingClientRect();
@@ -44,6 +45,33 @@ export default function TableOfContents({ items }) {
 		observer.observe(listRef.current.querySelector(':scope > ul'));
 		return () => observer.disconnect();
 	}, [active]);
+
+	// The box only scrolls when the main sections alone overflow it, and fades its edges while there's more to see.
+	useEffect(() => {
+		const box = listRef.current;
+		const list = box.querySelector(':scope > ul');
+		const fade = () => {
+			box.toggleAttribute('data-more-above', box.scrollTop > 1);
+			box.toggleAttribute('data-more-below', box.scrollTop + box.clientHeight < box.scrollHeight - 1);
+		};
+		const update = () => {
+			const closed = [...list.children].reduce((height, item) => height + item.firstElementChild.offsetHeight, 0);
+			// data-fits lifts the limit, so drop it before reading the limit back.
+			box.removeAttribute('data-fits');
+			box.toggleAttribute('data-fits', closed <= parseFloat(getComputedStyle(box).maxHeight));
+			fade();
+		};
+		update();
+		box.addEventListener('scroll', fade, { passive: true });
+		window.addEventListener('resize', update, { passive: true });
+		const observer = new ResizeObserver(update);
+		observer.observe(list);
+		return () => {
+			box.removeEventListener('scroll', fade);
+			window.removeEventListener('resize', update);
+			observer.disconnect();
+		};
+	}, []);
 
 	// The reading progress bar is written straight to the element so scrolling doesn't re-render the list.
 	useEffect(() => {
