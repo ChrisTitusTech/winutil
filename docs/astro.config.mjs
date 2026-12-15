@@ -42,6 +42,7 @@ export default defineConfig({
 				Sidebar: './src/components/overrides/Sidebar.astro',
 				MobileMenuToggle: './src/components/overrides/MobileMenuToggle.astro',
 				TableOfContents: './src/components/overrides/TableOfContents.astro',
+				TwoColumnContent: './src/components/overrides/TwoColumnContent.astro',
 				MobileTableOfContents: './src/components/overrides/MobileTableOfContents.astro',
 				PageTitle: './src/components/overrides/PageTitle.astro',
 				Pagination: './src/components/overrides/Pagination.astro',
@@ -71,8 +72,8 @@ export default defineConfig({
 					items: [
 						{ label: 'Architecture & Design', slug: 'code-reference/architecture' },
 						{ label: 'Issue Triage Commands', slug: 'code-reference/issue-triage' },
-						{ label: 'Tweaks Reference', items: [{ autogenerate: { directory: 'code-reference/tweaks' } }] },
-						{ label: 'Features Reference', items: [{ autogenerate: { directory: 'code-reference/features' } }] },
+						{ label: 'Tweaks Reference', collapsed: true, items: [{ autogenerate: { directory: 'code-reference/tweaks', collapsed: true } }] },
+						{ label: 'Features Reference', collapsed: true, items: [{ autogenerate: { directory: 'code-reference/features', collapsed: true } }] },
 					],
 				},
 				{

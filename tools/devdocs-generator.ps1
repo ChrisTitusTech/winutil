@@ -348,7 +348,7 @@ foreach ($itemName in $tweakNames) {
     # JSON string scalars are valid YAML and escape Windows paths and control characters.
     $title       = ConvertTo-Json -InputObject ([string]$item.Content) -Compress
     $description = ConvertTo-Json -InputObject ([string]$item.Description) -Compress
-    $content     = "---`r`ntitle: $title`r`ndescription: $description`r`neditUrl: false`r`n---`r`n`r`n"
+    $content     = "---`r`ntitle: $title`r`ndescription: $description`r`neditUrl: false`r`ntableOfContents: false`r`n---`r`n`r`n"
 
     if ($item.Type -eq "Button") {
         $funcName = $buttonFunctionMap[$itemName]
@@ -408,7 +408,7 @@ foreach ($itemName in $featureNames) {
     # JSON string scalars are valid YAML and escape Windows paths and control characters.
     $title       = ConvertTo-Json -InputObject ([string]$item.Content) -Compress
     $description = ConvertTo-Json -InputObject ([string]$item.Description) -Compress
-    $content     = "---`r`ntitle: $title`r`ndescription: $description`r`neditUrl: false`r`n---`r`n`r`n"
+    $content     = "---`r`ntitle: $title`r`ndescription: $description`r`neditUrl: false`r`ntableOfContents: false`r`n---`r`n`r`n"
 
     if ($item.category -in $functionEmbedCategories) {
         $funcName = if ($item.function) { $item.function } else { $buttonFunctionMap[$itemName] }

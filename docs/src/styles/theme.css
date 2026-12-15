@@ -2,7 +2,7 @@
 @import './fonts.css';
 
 :root {
-	--sl-font: 'Geist', var(--sl-font-system);
+	--sl-font: 'Geist Sans', var(--sl-font-system);
 	--sl-font-mono: 'JetBrains Mono Variable', var(--sl-font-system-mono);
 
 	/* WinUtil brand blue, matching the app logo (#0567ff). */
@@ -63,6 +63,18 @@
 	--sl-color-hairline-light: #ececec;
 	--sl-color-hairline: #ececec;
 	--sl-color-hairline-shade: #ececec;
+}
+
+/* Pages without a sidebar share the landing sections' 72rem width so their edges line up. */
+:root:not([data-has-sidebar]) {
+	--sl-content-width: 72rem;
+}
+
+/* Keep Starlight's smaller mobile heading sizes at every width. */
+:root {
+	--sl-text-h2: var(--sl-text-3xl);
+	--sl-text-h3: var(--sl-text-2xl);
+	--sl-text-h4: var(--sl-text-xl);
 }
 
 /* Heading weight/tracking. */

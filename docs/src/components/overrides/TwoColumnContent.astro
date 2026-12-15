@@ -1,0 +1,67 @@
+---
+// Main column and table of contents layout override.
+---
+
+<div class="lg:sl-flex">
+	{
+		Astro.locals.starlightRoute.toc && (
+			<aside class="right-sidebar-container print:hidden">
+				<div class="right-sidebar">
+					<div class="docs-toc-scroll">
+						<slot name="right-sidebar" />
+					</div>
+				</div>
+			</aside>
+		)
+	}
+	<div class="main-pane"><slot /></div>
+</div>
+
+<style>
+	.main-pane {
+		isolation: isolate;
+	}
+
+	/* Table of contents on the right edge, with the text centred between the sidebars. */
+	@media (min-width: 72rem) {
+		.right-sidebar-container {
+			order: 2;
+			position: relative;
+			flex: none;
+			width: var(--sl-sidebar-width);
+		}
+
+		.right-sidebar {
+			display: flex;
+			flex-direction: column;
+			position: fixed;
+			top: 0;
+			border-inline-start: 1px solid var(--sl-color-hairline);
+			padding-top: var(--sl-nav-height);
+			padding-bottom: 2rem;
+			width: var(--sl-sidebar-width);
+			height: 100vh;
+		}
+
+		/* Scrolls between the header and a gap above the screen edge, so long lists never run off the bottom. */
+		.docs-toc-scroll {
+			flex: 1;
+			min-height: 0;
+			overflow-y: auto;
+			scrollbar-width: none;
+		}
+
+		.main-pane {
+			width: 100%;
+		}
+
+		:global([data-has-sidebar]) .main-pane {
+			--sl-content-width: 60rem;
+		}
+
+		:global([data-has-sidebar][data-has-toc]) .main-pane {
+			order: 1;
+			width: calc(100% - var(--sl-sidebar-width));
+		}
+	}
+</style>
