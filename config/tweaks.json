@@ -715,7 +715,23 @@
           }
 
           Write-Host \"Uninstalling OneDrive...\"
-          Start-Process -FilePath (Join-Path $Env:SystemRoot \"System32\\OneDriveSetup.exe\") -ArgumentList '/uninstall' -Wait -ErrorAction Stop
+          $OneDriveSetupCandidates = @(
+              (Join-Path $Env:SystemRoot \"System32\\OneDriveSetup.exe\"),
+              (Join-Path $Env:SystemRoot \"SysWOW64\\OneDriveSetup.exe\")
+          )
+          $PerUserOneDriveRoot = Join-Path $Env:LocalAppData \"Microsoft\\OneDrive\"
+          if (Test-Path -LiteralPath $PerUserOneDriveRoot -PathType Container) {
+              $OneDriveSetupCandidates += Get-ChildItem -LiteralPath $PerUserOneDriveRoot -Directory -ErrorAction SilentlyContinue |
+                  Where-Object { $v = $null; [version]::TryParse($_.Name, [ref]$v) } |
+                  Sort-Object { [version]$_.Name } -Descending |
+                  ForEach-Object { Join-Path $_.FullName \"OneDriveSetup.exe\" }
+          }
+          $OneDriveSetupPath = $OneDriveSetupCandidates | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
+          if ($OneDriveSetupPath) {
+              Start-Process -FilePath $OneDriveSetupPath -ArgumentList '/uninstall' -Wait -ErrorAction Stop
+          } else {
+              Write-Host \"OneDriveSetup.exe not found; skipping uninstaller.\"
+          }
 
           # Some of OneDrive files use explorer, and OneDrive uses FileCoAuth
           Write-Host \"Removing leftover OneDrive Files...\"
@@ -1198,8 +1214,12 @@
     "InvokeScript": [
       "
       # A temp folder always holds files something has open, including this run's own, and
-      # the job layer counts a logged error as a failed step
-      Remove-Item -Path \"$Env:Temp\\*\" -Recurse -Force -ErrorAction SilentlyContinue
+      # the job layer counts a logged error as a failed step. Preserve PowerShell 7's
+      # Windows PowerShell compatibility proxy modules (remoteIpMoProxy_*) so subsequent
+      # tweaks calling Get-AppxPackage continue to work in the same session.
+      Get-ChildItem -LiteralPath $Env:Temp -Force -ErrorAction SilentlyContinue |
+          Where-Object Name -notlike 'remoteIpMoProxy_*' |
+          Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
       Remove-Item -Path \"$Env:SystemRoot\\Temp\\*\" -Recurse -Force -ErrorAction SilentlyContinue
       "
     ],

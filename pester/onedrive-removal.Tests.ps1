@@ -18,12 +18,16 @@ Describe 'OneDrive removal' {
         $script:savedOneDrive = $Env:OneDrive
         $script:savedLocalAppData = $Env:LocalAppData
         $script:savedProgramData = $Env:ProgramData
+        $script:savedSystemRoot = $Env:SystemRoot
         $script:savedExitCode = $global:LASTEXITCODE
         $script:fixtureRoot = Join-Path $TestDrive ([guid]::NewGuid().ToString())
         $script:oneDrivePath = Join-Path $script:fixtureRoot 'OneDrive'
         $Env:OneDrive = $script:oneDrivePath
         $Env:LocalAppData = Join-Path $script:fixtureRoot 'LocalAppData'
         $Env:ProgramData = Join-Path $script:fixtureRoot 'ProgramData'
+        $Env:SystemRoot = Join-Path $script:fixtureRoot 'Windows'
+        $script:systemSetup = Join-Path $Env:SystemRoot 'System32\OneDriveSetup.exe'
+        New-Item -ItemType File -Path $script:systemSetup -Force | Out-Null
         $script:aclOperations = [System.Collections.Generic.List[string]]::new()
         $script:originalAcl = [System.Security.AccessControl.DirectorySecurity]::new()
         Mock Get-Acl { $script:originalAcl }
@@ -47,6 +51,7 @@ Describe 'OneDrive removal' {
         $Env:OneDrive = $script:savedOneDrive
         $Env:LocalAppData = $script:savedLocalAppData
         $Env:ProgramData = $script:savedProgramData
+        $Env:SystemRoot = $script:savedSystemRoot
         $global:LASTEXITCODE = $script:savedExitCode
     }
 
@@ -174,5 +179,22 @@ Describe 'OneDrive removal' {
         { & $script:removeOneDrive } | Should -Throw '*Enumeration access denied*'
         Test-Path -LiteralPath $script:oneDrivePath | Should -BeTrue
         Should -Invoke Clear-TestOneDriveEnvironment -Times 0 -Exactly
+    }
+
+    It 'uses the newest per-user versioned OneDriveSetup.exe when System32 and SysWOW64 lack it' {
+        [System.IO.File]::Delete($script:systemSetup)
+        $older = Join-Path $Env:LocalAppData 'Microsoft\OneDrive\25.10.0.1\OneDriveSetup.exe'
+        $newer = Join-Path $Env:LocalAppData 'Microsoft\OneDrive\26.213.1101.0009\OneDriveSetup.exe'
+        New-Item -ItemType File -Path $older -Force | Out-Null
+        New-Item -ItemType File -Path $newer -Force | Out-Null
+        & $script:removeOneDrive
+        Should -Invoke Start-Process -Times 1 -Exactly -ParameterFilter { $FilePath -eq $newer -and $ArgumentList -eq '/uninstall' -and $Wait }
+    }
+
+    It 'skips the uninstaller cleanly when no OneDriveSetup.exe is present' {
+        [System.IO.File]::Delete($script:systemSetup)
+        & $script:removeOneDrive
+        Should -Invoke Start-Process -Times 0 -Exactly
+        Should -Invoke Set-Service -Times 1 -Exactly -ParameterFilter { $Name -eq 'OneSyncSvc' -and $StartupType -eq 'Disabled' }
     }
 }
