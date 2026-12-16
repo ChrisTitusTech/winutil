@@ -1,6 +1,8 @@
 function Get-WinUtilPowerShell7Path {
-    $command = Get-Command pwsh -CommandType Application -ErrorAction SilentlyContinue
-    if ($command) { return $command.Source }
+    $command = Get-Command pwsh -CommandType Application -ErrorAction SilentlyContinue |
+        Where-Object { $_.Source } |
+        Select-Object -First 1
+    if ($command) { return [string]$command.Source }
 
     foreach ($candidate in @(
             "$env:ProgramFiles\PowerShell\7\pwsh.exe",

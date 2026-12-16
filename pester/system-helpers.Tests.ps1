@@ -41,6 +41,21 @@ Describe "Invoke-WPFPanelAutologin" {
 }
 
 Describe "Get-WinUtilPowerShell7Path" {
+    It "returns a single path when multiple pwsh applications exist on PATH" {
+        $firstPath = "C:\Users\Test\AppData\Local\Microsoft\WindowsApps\Microsoft.PowerShell_8wekyb3d8bbwe\pwsh.exe"
+        $secondPath = "C:\Users\Test\AppData\Local\Microsoft\WindowsApps\pwsh.exe"
+        Mock Get-Command {
+            @(
+                [pscustomobject]@{ Source = $firstPath }
+                [pscustomobject]@{ Source = $secondPath }
+            )
+        } -ParameterFilter { $Name -eq "pwsh" }
+
+        $result = Get-WinUtilPowerShell7Path
+        $result | Should -BeOfType [string]
+        $result | Should -Be $firstPath
+    }
+
     It "finds a new standard install even before the current process PATH refreshes" {
         $expectedPath = "$env:ProgramFiles\PowerShell\7\pwsh.exe"
         Mock Get-Command { $null } -ParameterFilter { $Name -eq "pwsh" }
