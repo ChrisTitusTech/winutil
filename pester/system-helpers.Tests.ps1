@@ -71,6 +71,62 @@ Describe "Get-WinUtilPowerShell7Path" {
         $source | Should -Match '& \$pwshPath -NoProfile'
         $source | Should -Not -Match 'Get-Command pwsh'
     }
+
+    It "runs profile setup with -ExecutionPolicy Bypass" {
+        $source = Get-Content (Join-Path $script:repoRoot "functions\private\Invoke-WinUtilInstallPSProfile.ps1") -Raw
+
+        $source | Should -Match '-ExecutionPolicy Bypass -Command'
+        $source | Should -Match 'Set-WinUtilPowerShell7ExecutionPolicy -PwshPath \$pwshPath'
+    }
+}
+
+Describe "Set-WinUtilPowerShell7ExecutionPolicy" {
+    It "updates CurrentUser to RemoteSigned when effective policy is Restricted" {
+        $script:invocations = @()
+        function Test-MockPwsh {
+            param([Parameter(ValueFromRemainingArguments = $true)]$PassedArguments)
+            $script:invocations += ($PassedArguments -join " ")
+            $global:LASTEXITCODE = 0
+            if (($PassedArguments -join " ") -match 'Get-ExecutionPolicy') {
+                return "Restricted"
+            }
+        }
+
+        Set-WinUtilPowerShell7ExecutionPolicy -PwshPath "Test-MockPwsh"
+
+        $script:invocations.Count | Should -Be 2
+        $script:invocations[1] | Should -Match 'Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy RemoteSigned -Force'
+    }
+
+    It "leaves execution policy unchanged when local scripts are already allowed" {
+        $script:invocations = @()
+        function Test-MockPwsh {
+            param([Parameter(ValueFromRemainingArguments = $true)]$PassedArguments)
+            $script:invocations += ($PassedArguments -join " ")
+            $global:LASTEXITCODE = 0
+            return "RemoteSigned"
+        }
+
+        Set-WinUtilPowerShell7ExecutionPolicy -PwshPath "Test-MockPwsh"
+
+        $script:invocations.Count | Should -Be 1
+    }
+
+    It "warns instead of throwing when policy cannot be updated" {
+        Mock Write-WinUtilLog { }
+        function Test-MockPwsh {
+            param([Parameter(ValueFromRemainingArguments = $true)]$PassedArguments)
+            if (($PassedArguments -join " ") -match 'Get-ExecutionPolicy') {
+                $global:LASTEXITCODE = 0
+                return "Restricted"
+            }
+            $global:LASTEXITCODE = 1
+            return "Overridden by MachinePolicy"
+        }
+
+        { Set-WinUtilPowerShell7ExecutionPolicy -PwshPath "Test-MockPwsh" } | Should -Not -Throw
+        Should -Invoke Write-WinUtilLog -Times 1 -ParameterFilter { $Level -eq "WARN" -and $Message -match "Restricted" }
+    }
 }
 
 Describe "Invoke-WinUtilCurrentSystem installed apps" {
