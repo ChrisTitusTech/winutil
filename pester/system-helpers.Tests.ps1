@@ -81,15 +81,21 @@ Describe "Get-WinUtilPowerShell7Path" {
 }
 
 Describe "Set-WinUtilPowerShell7ExecutionPolicy" {
-    It "updates CurrentUser to RemoteSigned when effective policy is Restricted" {
+    It "updates CurrentUser to RemoteSigned when persistent scopes are Undefined (even under inherited Process Bypass)" {
         $script:invocations = @()
         function Test-MockPwsh {
             param([Parameter(ValueFromRemainingArguments = $true)]$PassedArguments)
             $script:invocations += ($PassedArguments -join " ")
             $global:LASTEXITCODE = 0
-            if (($PassedArguments -join " ") -match 'Get-ExecutionPolicy') {
-                return "Restricted"
+            if (($PassedArguments -join " ") -match 'Set-ExecutionPolicy') {
+                return "RemoteSigned"
             }
+            return @(
+                "MachinePolicy=Undefined",
+                "UserPolicy=Undefined",
+                "CurrentUser=Undefined",
+                "LocalMachine=Undefined"
+            )
         }
 
         Set-WinUtilPowerShell7ExecutionPolicy -PwshPath "Test-MockPwsh"
@@ -104,7 +110,12 @@ Describe "Set-WinUtilPowerShell7ExecutionPolicy" {
             param([Parameter(ValueFromRemainingArguments = $true)]$PassedArguments)
             $script:invocations += ($PassedArguments -join " ")
             $global:LASTEXITCODE = 0
-            return "RemoteSigned"
+            return @(
+                "MachinePolicy=Undefined",
+                "UserPolicy=Undefined",
+                "CurrentUser=Undefined",
+                "LocalMachine=RemoteSigned"
+            )
         }
 
         Set-WinUtilPowerShell7ExecutionPolicy -PwshPath "Test-MockPwsh"
@@ -112,16 +123,62 @@ Describe "Set-WinUtilPowerShell7ExecutionPolicy" {
         $script:invocations.Count | Should -Be 1
     }
 
-    It "warns instead of throwing when policy cannot be updated" {
+    It "preserves an explicitly configured AllSigned policy and logs a warning" {
+        Mock Write-WinUtilLog { }
+        $script:invocations = @()
+        function Test-MockPwsh {
+            param([Parameter(ValueFromRemainingArguments = $true)]$PassedArguments)
+            $script:invocations += ($PassedArguments -join " ")
+            $global:LASTEXITCODE = 0
+            return @(
+                "MachinePolicy=Undefined",
+                "UserPolicy=Undefined",
+                "CurrentUser=AllSigned",
+                "LocalMachine=Undefined"
+            )
+        }
+
+        Set-WinUtilPowerShell7ExecutionPolicy -PwshPath "Test-MockPwsh"
+
+        $script:invocations.Count | Should -Be 1
+        Should -Invoke Write-WinUtilLog -Times 1 -ParameterFilter { $Level -eq "WARN" -and $Message -match "AllSigned" }
+    }
+
+    It "does not try to override a restrictive Group Policy scope and logs a warning" {
+        Mock Write-WinUtilLog { }
+        $script:invocations = @()
+        function Test-MockPwsh {
+            param([Parameter(ValueFromRemainingArguments = $true)]$PassedArguments)
+            $script:invocations += ($PassedArguments -join " ")
+            $global:LASTEXITCODE = 0
+            return @(
+                "MachinePolicy=Restricted",
+                "UserPolicy=Undefined",
+                "CurrentUser=Undefined",
+                "LocalMachine=Undefined"
+            )
+        }
+
+        Set-WinUtilPowerShell7ExecutionPolicy -PwshPath "Test-MockPwsh"
+
+        $script:invocations.Count | Should -Be 1
+        Should -Invoke Write-WinUtilLog -Times 1 -ParameterFilter { $Level -eq "WARN" -and $Message -match "MachinePolicy" }
+    }
+
+    It "warns instead of throwing when policy cannot be updated even with exit code 0" {
         Mock Write-WinUtilLog { }
         function Test-MockPwsh {
             param([Parameter(ValueFromRemainingArguments = $true)]$PassedArguments)
-            if (($PassedArguments -join " ") -match 'Get-ExecutionPolicy') {
-                $global:LASTEXITCODE = 0
+            $global:LASTEXITCODE = 0
+            if (($PassedArguments -join " ") -match 'Set-ExecutionPolicy') {
                 return "Restricted"
             }
-            $global:LASTEXITCODE = 1
-            return "Overridden by MachinePolicy"
+            return @(
+                "MachinePolicy=Undefined",
+                "UserPolicy=Undefined",
+                "CurrentUser=Undefined",
+                "LocalMachine=Restricted"
+            )
         }
 
         { Set-WinUtilPowerShell7ExecutionPolicy -PwshPath "Test-MockPwsh" } | Should -Not -Throw

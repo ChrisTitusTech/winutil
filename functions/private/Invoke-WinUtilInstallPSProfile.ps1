@@ -25,23 +25,56 @@ function Set-WinUtilPowerShell7ExecutionPolicy {
         [string]$PwshPath
     )
 
-    $policy = (& $PwshPath -NoProfile -NonInteractive -Command '(Get-ExecutionPolicy).ToString()' 2>$null | Select-Object -First 1)
-    if ([string]::IsNullOrWhiteSpace($policy)) {
+    # Inspect persistent scopes directly; WinUtil elevates with -ExecutionPolicy Bypass, which
+    # sets PSExecutionPolicyPreference and masks a Restricted/Undefined persistent policy in
+    # a plain Get-ExecutionPolicy call.
+    $scopeLines = @(& $PwshPath -NoProfile -NonInteractive -Command 'foreach ($s in "MachinePolicy","UserPolicy","CurrentUser","LocalMachine") { "$s=$(Get-ExecutionPolicy -Scope $s)" }' 2>$null)
+    if ($LASTEXITCODE -ne 0 -or $scopeLines.Count -eq 0) {
         return
     }
 
-    $policy = $policy.Trim()
-    if ($policy -notin @("Restricted", "AllSigned", "Undefined")) {
+    $scopes = @{}
+    foreach ($line in $scopeLines) {
+        if ($line -match '^(MachinePolicy|UserPolicy|CurrentUser|LocalMachine)=(.+)$') {
+            $scopes[$Matches[1]] = $Matches[2].Trim()
+        }
+    }
+
+    # Resolve effective persistent policy in PowerShell precedence order (excluding Process).
+    $effectiveScope = $null
+    $effectivePolicy = "Undefined"
+    foreach ($scopeName in @("MachinePolicy", "UserPolicy", "CurrentUser", "LocalMachine")) {
+        $value = $scopes[$scopeName]
+        if ($value -and $value -ne "Undefined") {
+            $effectiveScope = $scopeName
+            $effectivePolicy = $value
+            break
+        }
+    }
+
+    if ($effectiveScope -in @("MachinePolicy", "UserPolicy")) {
+        if ($effectivePolicy -in @("Restricted", "AllSigned")) {
+            Write-WinUtilLog -Level "WARN" -Component "Feature" -Message "PowerShell 7 execution policy is set to '$effectivePolicy' by $effectiveScope; the profile may not load until policy allows local scripts."
+        }
         return
     }
 
-    $result = & $PwshPath -NoProfile -NonInteractive -Command "Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy RemoteSigned -Force" 2>&1
-    if ($LASTEXITCODE -ne 0) {
-        Write-WinUtilLog -Level "WARN" -Component "Feature" -Message "PowerShell 7 execution policy is '$policy' and could not be updated to RemoteSigned; the profile may not load until execution policy allows local scripts. $($result -join ' ')"
+    if ($effectivePolicy -eq "AllSigned") {
+        Write-WinUtilLog -Level "WARN" -Component "Feature" -Message "PowerShell 7 execution policy is explicitly set to 'AllSigned' ($effectiveScope); leaving it unchanged. The unsigned profile will not load unless signed or the policy is relaxed."
         return
     }
 
-    Write-WinUtilLog -Component "Feature" -Message "Updated PowerShell 7 CurrentUser execution policy from $policy to RemoteSigned so the profile can load."
+    if ($effectivePolicy -notin @("Restricted", "Undefined")) {
+        return
+    }
+
+    $updatedPolicy = (& $PwshPath -NoProfile -NonInteractive -Command 'Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy RemoteSigned -Force -ErrorAction SilentlyContinue; (Get-ExecutionPolicy -Scope CurrentUser).ToString()' 2>&1 | Select-Object -Last 1)
+    if ($LASTEXITCODE -ne 0 -or ([string]$updatedPolicy).Trim() -ne "RemoteSigned") {
+        Write-WinUtilLog -Level "WARN" -Component "Feature" -Message "PowerShell 7 execution policy is '$effectivePolicy' and could not be updated to RemoteSigned; the profile may not load until execution policy allows local scripts."
+        return
+    }
+
+    Write-WinUtilLog -Component "Feature" -Message "Updated PowerShell 7 CurrentUser execution policy from $effectivePolicy to RemoteSigned so the profile can load."
 }
 
 function Invoke-WinUtilInstallPSProfile {
