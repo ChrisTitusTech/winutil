@@ -151,7 +151,7 @@ For common Windows issues:
 3. Select the appropriate fix:
    - **Reset Network**: Fixes network connectivity issues
    - **Reset Windows Update**: Resolves update problems
-   - **System Corruption Scan**: Repairs corrupted system files
+   - **System Corruption Scan**: Checks the disk, repairs the Windows image with DISM, then repairs system files with SFC. If DISM requires a restart, restart Windows and run `sfc /scannow` as administrator to finish.
    - **WinGet Reinstall**: Fixes package manager issues
 
 ### Changing DNS servers

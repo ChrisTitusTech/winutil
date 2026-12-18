@@ -6,6 +6,7 @@ BeforeAll {
     $script:repoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 
     . (Join-Path $script:repoRoot "functions\public\Invoke-WPFSystemRepair.ps1")
+    . (Join-Path $script:repoRoot "functions\private\Show-WinUtilMessage.ps1")
 
     function Step-WinUtilJob { param([string]$Status, [int]$Percent, [string]$State, [string]$Overlay, [switch]$Hide) }
     function Write-WinUtilLog { param($Message, $Level, $Component) }
@@ -18,11 +19,15 @@ Describe "Invoke-WPFSystemRepair chkdsk exit codes" {
         Mock Step-WinUtilJob { }
     }
 
-    It "treats chkdsk exit code 0 as a clean disk" {
-        Mock Start-Process { [pscustomobject]@{ ExitCode = 0 } }
+    It "runs CHKDSK, DISM, then SFC when each succeeds" {
+        $script:repairCommands = [System.Collections.Generic.List[string]]::new()
+        Mock Start-Process {
+            $script:repairCommands.Add($ArgumentList[0])
+            [pscustomobject]@{ ExitCode = 0 }
+        }
 
         { Invoke-WPFSystemRepair } | Should -Not -Throw
-        Should -Invoke -CommandName Start-Process -Times 3 -Exactly
+        ($script:repairCommands -join ', ') | Should -Be '/c chkdsk /scan /perf, /c dism /online /cleanup-image /restorehealth, /c sfc /scannow'
     }
 
     It "treats chkdsk exit code 1 as success and says what it means" {
@@ -72,14 +77,33 @@ Describe "Invoke-WPFSystemRepair per step codes" {
         Mock Step-WinUtilJob { }
     }
 
-    It "accepts 3010 from DISM as a repaired image awaiting a restart" {
+    It "defers SFC and explains how to finish when DISM requires a restart" {
+        Mock Show-WinUtilMessage { }
         Mock Start-Process {
             [pscustomobject]@{ ExitCode = $(if (($ArgumentList -join " ") -match "dism") { 3010 } else { 0 }) }
         }
 
         { Invoke-WPFSystemRepair } | Should -Not -Throw
-        Should -Invoke -CommandName Write-Warning -ParameterFilter {
-            $Message -like "*a restart is needed*"
+        Should -Invoke -CommandName Start-Process -Times 2 -Exactly
+        Should -Invoke -CommandName Start-Process -Times 0 -Exactly -ParameterFilter {
+            $ArgumentList -like '*sfc /scannow*'
+        }
+        Should -Invoke -CommandName Write-Warning -Times 1 -Exactly -ParameterFilter {
+            $Message -like '*Restart Windows*' -and $Message -like '*sfc /scannow*'
+        }
+        Should -Invoke -CommandName Show-WinUtilMessage -Times 1 -Exactly -ParameterFilter {
+            $Message -like '*Restart Windows*' -and $Message -like '*sfc /scannow*'
+        }
+    }
+
+    It "reports a DISM failure and skips SFC" {
+        Mock Start-Process {
+            [pscustomobject]@{ ExitCode = $(if (($ArgumentList -join " ") -match "dism") { 87 } else { 0 }) }
+        }
+
+        { Invoke-WPFSystemRepair } | Should -Throw "*Repairing the Windows image failed with exit code 87*"
+        Should -Invoke -CommandName Start-Process -Times 0 -Exactly -ParameterFilter {
+            $ArgumentList -like '*sfc /scannow*'
         }
     }
 

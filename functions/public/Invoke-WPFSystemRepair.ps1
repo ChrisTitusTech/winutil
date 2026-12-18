@@ -6,13 +6,12 @@ function Invoke-WPFSystemRepair {
 
     .DESCRIPTION
         1. Chkdsk - Checks for disk errors, which can cause system file corruption and notifies of early disk failure
-        2. SFC - scans protected system files for corruption and fixes them
-        3. DISM - Repair a corrupted Windows operating system image
+        2. DISM - Repairs the Windows image that SFC uses as a repair source
+        3. SFC - Scans and repairs protected system files after DISM completes without needing a restart
     #>
 
-    # SuccessCodes maps the non-zero exits a step treats as success to what they mean. The codes
-    # are per step because the same number means different things: 1 and 2 are ordinary chkdsk
-    # outcomes, while 1 from sfc is a failure, and 3010 is a repaired image from DISM only.
+    # Exit codes are per step because the same number can mean different things. For example,
+    # 1 is an ordinary CHKDSK outcome and an SFC failure.
     $steps = @(
         @{
             Label = "Checking the disk for errors"
@@ -25,16 +24,15 @@ function Invoke-WPFSystemRepair {
             }
         },
         @{
+            Label = "Repairing the Windows image"
+            Arguments = "/c dism /online /cleanup-image /restorehealth"
+            SuccessCodes = @{}
+            RestartCode = 3010
+        },
+        @{
             Label = "Scanning protected system files"
             Arguments = "/c sfc /scannow"
             SuccessCodes = @{}
-        },
-        @{
-            Label = "Repairing the Windows image"
-            Arguments = "/c dism /online /cleanup-image /restorehealth"
-            SuccessCodes = @{
-                3010 = "a restart is needed for the repair to take effect"
-            }
         }
     )
 
@@ -46,6 +44,13 @@ function Invoke-WPFSystemRepair {
         # or dism run would still be reported as a completed repair
         $process = Start-Process cmd.exe -ArgumentList $step.Arguments -NoNewWindow -Wait -PassThru
         $exitCode = $process.ExitCode
+
+        if ($null -ne $step.RestartCode -and $exitCode -eq $step.RestartCode) {
+            $message = "DISM completed successfully. Restart Windows, then run 'sfc /scannow' as administrator to finish the scan."
+            Write-Warning $message
+            Show-WinUtilMessage -Message $message -Title "System Corruption Scan" -Icon "Warning" | Out-Null
+            return
+        }
 
         if ($exitCode -ne 0) {
             if ($step.SuccessCodes.ContainsKey($exitCode)) {
