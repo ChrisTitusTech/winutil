@@ -39,9 +39,20 @@ function Invoke-WPFUpdatesdisable {
         Set-Service -Name $serviceName -StartupType Disabled
     }
 
-    Remove-Item -Path "C:\Windows\SoftwareDistribution\*" -Recurse -Force -ErrorAction SilentlyContinue
-    Write-Host "Cleared SoftwareDistribution folder."
-    Write-WinUtilLog -Component "Updates" -Message "Cleared SoftwareDistribution folder."
+    Remove-Item -Path "$env:windir\SoftwareDistribution\*" -Recurse -Force -ErrorAction SilentlyContinue
+    # A missing folder means there is nothing to clear; any other listing error means the cleanup can't be verified.
+    $remaining = Get-ChildItem -Path "$env:windir\SoftwareDistribution" -Force -ErrorAction SilentlyContinue -ErrorVariable listErrors
+    $listFailed = @($listErrors | Where-Object { $_.Exception -isnot [System.Management.Automation.ItemNotFoundException] })
+    if ($listFailed.Count -gt 0) {
+        Write-Host "Could not verify SoftwareDistribution cleanup." -ForegroundColor Yellow
+        Write-WinUtilLog -Component "Updates" -Message "Could not verify SoftwareDistribution cleanup: $($listFailed[0].Exception.Message)" -Level "WARN"
+    } elseif ($remaining) {
+        Write-Host "Could not fully clear SoftwareDistribution folder." -ForegroundColor Yellow
+        Write-WinUtilLog -Component "Updates" -Message "SoftwareDistribution cleanup left items in place." -Level "WARN"
+    } else {
+        Write-Host "Cleared SoftwareDistribution folder."
+        Write-WinUtilLog -Component "Updates" -Message "Cleared SoftwareDistribution folder."
+    }
 
     Write-Host "Disabling update related scheduled tasks..." -ForegroundColor Yellow
     Write-WinUtilLog -Component "Updates" -Message "Disabling update related scheduled tasks."
