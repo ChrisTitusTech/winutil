@@ -191,10 +191,20 @@ Describe 'OneDrive removal' {
         Should -Invoke Start-Process -Times 1 -Exactly -ParameterFilter { $FilePath -eq $newer -and $ArgumentList -eq '/uninstall' -and $Wait }
     }
 
-    It 'skips the uninstaller cleanly when no OneDriveSetup.exe is present' {
+    It 'skips the uninstaller and leftover cleanup cleanly when no OneDriveSetup.exe is present' {
         [System.IO.File]::Delete($script:systemSetup)
+        $clientDir = Join-Path $Env:LocalAppData 'Microsoft\OneDrive'
+        New-Item -ItemType File -Path (Join-Path $clientDir 'OneDrive.exe') -Force | Out-Null
+        New-Item -ItemType Directory -Path $script:oneDrivePath -Force | Out-Null
         & $script:removeOneDrive
         Should -Invoke Start-Process -Times 0 -Exactly
+        Should -Invoke icacls -Times 0 -Exactly
+        Should -Invoke Get-Acl -Times 0 -Exactly
+        Should -Invoke Set-Acl -Times 0 -Exactly
+        Should -Invoke Stop-Process -Times 0 -Exactly
+        Should -Invoke Remove-Item -Times 0 -Exactly
+        Should -Invoke Clear-TestOneDriveEnvironment -Times 0 -Exactly
+        Test-Path -LiteralPath $script:oneDrivePath | Should -BeTrue
         Should -Invoke Set-Service -Times 1 -Exactly -ParameterFilter { $Name -eq 'OneSyncSvc' -and $StartupType -eq 'Disabled' }
     }
 }
