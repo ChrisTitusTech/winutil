@@ -404,6 +404,15 @@
         "winget": "Dropbox.Dropbox",
         "foss": false
     },
+    "duckduckgo": {
+        "category": "Browsers",
+        "choco": "na",
+        "content": "DuckDuckGo",
+        "description": "The DuckDuckGo Browser is built to protect your data, not collect it. Includes private search, tracker and ad blocking (even on YouTube), and private, optional AI.",
+        "link": "https://duckduckgo.com/windows",
+        "winget": "DuckDuckGo.DesktopBrowser",
+        "foss": false
+    },
     "eaapp": {
         "category": "Games",
         "choco": "ea-app",
