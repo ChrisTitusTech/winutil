@@ -194,6 +194,37 @@ Describe "Invoke-WPFUpdatesdisable" {
         }
     }
 
+    It "warns instead of reporting success when SoftwareDistribution cannot be listed" {
+        Mock Get-ChildItem {
+            Write-Error -Exception ([System.UnauthorizedAccessException]::new("Access to the path is denied."))
+        }
+
+        Invoke-WPFUpdatesdisable
+
+        Should -Invoke -CommandName Write-WinUtilLog -Times 1 -Exactly -ParameterFilter {
+            $Message -like "Could not verify SoftwareDistribution cleanup:*" -and
+                $Level -eq "WARN"
+        }
+        Should -Not -Invoke -CommandName Write-WinUtilLog -ParameterFilter {
+            $Message -eq "Cleared SoftwareDistribution folder."
+        }
+    }
+
+    It "reports the SoftwareDistribution folder as cleared when it does not exist" {
+        Mock Get-ChildItem {
+            Write-Error -Exception ([System.Management.Automation.ItemNotFoundException]::new("Cannot find path."))
+        }
+
+        Invoke-WPFUpdatesdisable
+
+        Should -Invoke -CommandName Write-WinUtilLog -Times 1 -Exactly -ParameterFilter {
+            $Message -eq "Cleared SoftwareDistribution folder."
+        }
+        Should -Not -Invoke -CommandName Write-WinUtilLog -ParameterFilter {
+            $Level -eq "WARN"
+        }
+    }
+
     It "disables update scheduled task paths" {
         Invoke-WPFUpdatesdisable
 

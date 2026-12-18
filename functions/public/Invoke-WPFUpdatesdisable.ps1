@@ -40,8 +40,13 @@ function Invoke-WPFUpdatesdisable {
     }
 
     Remove-Item -Path "$env:windir\SoftwareDistribution\*" -Recurse -Force -ErrorAction SilentlyContinue
-    $remaining = Get-ChildItem -Path "$env:windir\SoftwareDistribution" -Force -ErrorAction SilentlyContinue
-    if ($remaining) {
+    # A missing folder means there is nothing to clear; any other listing error means the cleanup can't be verified.
+    $remaining = Get-ChildItem -Path "$env:windir\SoftwareDistribution" -Force -ErrorAction SilentlyContinue -ErrorVariable listErrors
+    $listFailed = @($listErrors | Where-Object { $_.Exception -isnot [System.Management.Automation.ItemNotFoundException] })
+    if ($listFailed.Count -gt 0) {
+        Write-Host "Could not verify SoftwareDistribution cleanup." -ForegroundColor Yellow
+        Write-WinUtilLog -Component "Updates" -Message "Could not verify SoftwareDistribution cleanup: $($listFailed[0].Exception.Message)" -Level "WARN"
+    } elseif ($remaining) {
         Write-Host "Could not fully clear SoftwareDistribution folder." -ForegroundColor Yellow
         Write-WinUtilLog -Component "Updates" -Message "SoftwareDistribution cleanup left items in place." -Level "WARN"
     } else {
