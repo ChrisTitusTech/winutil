@@ -11,6 +11,7 @@ BeforeAll {
     function Clear-TestOneDriveEnvironment {
         throw 'The persistent environment write must be mocked.'
     }
+    $script:realTestPath = Get-Command Test-Path -CommandType Cmdlet
 }
 
 Describe 'OneDrive removal' {
@@ -41,6 +42,8 @@ Describe 'OneDrive removal' {
         $script:explorer | Add-Member -MemberType NoteProperty -Name ProcessName -Value 'Explorer' -Force
         Mock Get-Process { $script:explorer }
         Mock Stop-Process { }
+        Mock Test-Path { & $script:realTestPath @PesterBoundParameters }
+        Mock Test-Path { $true } -ParameterFilter { $LiteralPath -eq 'HKLM:\SYSTEM\CurrentControlSet\Services\OneSyncSvc' }
         Mock Set-Service { }
         Mock Remove-Item { }
         Mock Clear-TestOneDriveEnvironment { }
