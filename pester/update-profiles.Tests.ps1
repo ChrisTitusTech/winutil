@@ -160,7 +160,7 @@ Describe "Invoke-WPFUpdatesdisable" {
             $Name -eq "UsoSvc" -and $StartupType -eq "Disabled"
         }
         Should -Invoke -CommandName Remove-Item -Times 1 -Exactly -ParameterFilter {
-            $Path -eq "C:\Windows\SoftwareDistribution\*" -and
+            $Path -eq "$env:windir\SoftwareDistribution\*" -and
                 $Recurse -eq $true -and
                 $Force -eq $true
         }
