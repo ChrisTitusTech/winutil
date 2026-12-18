@@ -27,9 +27,13 @@ function Set-WinUtilPowerShell7ExecutionPolicy {
 
     # Inspect persistent scopes directly; WinUtil elevates with -ExecutionPolicy Bypass, which
     # sets PSExecutionPolicyPreference and masks a Restricted/Undefined persistent policy in
-    # a plain Get-ExecutionPolicy call.
-    $scopeLines = @(& $PwshPath -NoProfile -NonInteractive -Command 'foreach ($s in "MachinePolicy","UserPolicy","CurrentUser","LocalMachine") { "$s=$(Get-ExecutionPolicy -Scope $s)" }' 2>$null)
+    # a plain Get-ExecutionPolicy call. Use -EncodedCommand so Windows PowerShell 5.1 does not
+    # strip embedded quotes when passing arguments to pwsh.exe.
+    $scopeQuery = 'foreach ($s in "MachinePolicy","UserPolicy","CurrentUser","LocalMachine") { "$s=$(Get-ExecutionPolicy -Scope $s)" }'
+    $encodedScopeQuery = [Convert]::ToBase64String([System.Text.Encoding]::Unicode.GetBytes($scopeQuery))
+    $scopeLines = @(& $PwshPath -NoProfile -NonInteractive -EncodedCommand $encodedScopeQuery 2>$null)
     if ($LASTEXITCODE -ne 0 -or $scopeLines.Count -eq 0) {
+        Write-WinUtilLog -Level "WARN" -Component "Feature" -Message "Could not inspect PowerShell 7 execution policy; if the profile does not load, ensure execution policy allows local scripts."
         return
     }
 
@@ -38,6 +42,11 @@ function Set-WinUtilPowerShell7ExecutionPolicy {
         if ($line -match '^(MachinePolicy|UserPolicy|CurrentUser|LocalMachine)=(.+)$') {
             $scopes[$Matches[1]] = $Matches[2].Trim()
         }
+    }
+
+    if ($scopes.Count -lt 4) {
+        Write-WinUtilLog -Level "WARN" -Component "Feature" -Message "Could not parse all PowerShell 7 execution policy scopes; leaving execution policy unchanged."
+        return
     }
 
     # Resolve effective persistent policy in PowerShell precedence order (excluding Process).
@@ -68,7 +77,7 @@ function Set-WinUtilPowerShell7ExecutionPolicy {
         return
     }
 
-    $updatedPolicy = (& $PwshPath -NoProfile -NonInteractive -Command 'Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy RemoteSigned -Force -ErrorAction SilentlyContinue; (Get-ExecutionPolicy -Scope CurrentUser).ToString()' 2>&1 | Select-Object -Last 1)
+    $updatedPolicy = (& $PwshPath -NoProfile -NonInteractive -Command 'try { Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy RemoteSigned -Force -ErrorAction Stop } catch { }; (Get-ExecutionPolicy -Scope CurrentUser).ToString()' 2>$null | Select-Object -Last 1)
     if ($LASTEXITCODE -ne 0 -or ([string]$updatedPolicy).Trim() -ne "RemoteSigned") {
         Write-WinUtilLog -Level "WARN" -Component "Feature" -Message "PowerShell 7 execution policy is '$effectivePolicy' and could not be updated to RemoteSigned; the profile may not load until execution policy allows local scripts."
         return

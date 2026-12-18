@@ -81,6 +81,22 @@ Describe "Get-WinUtilPowerShell7Path" {
 }
 
 Describe "Set-WinUtilPowerShell7ExecutionPolicy" {
+    BeforeAll {
+        function Test-IsPersistentScopeQuery {
+            param([object[]]$PassedArguments)
+            $encodedIndex = [Array]::IndexOf($PassedArguments, "-EncodedCommand")
+            if ($encodedIndex -lt 0 -or ($encodedIndex + 1) -ge $PassedArguments.Count) {
+                return $false
+            }
+            $decoded = [System.Text.Encoding]::Unicode.GetString([Convert]::FromBase64String([string]$PassedArguments[$encodedIndex + 1]))
+            return ($decoded -match 'Get-ExecutionPolicy -Scope') -and
+                ($decoded -match 'MachinePolicy') -and
+                ($decoded -match 'UserPolicy') -and
+                ($decoded -match 'CurrentUser') -and
+                ($decoded -match 'LocalMachine')
+        }
+    }
+
     It "updates CurrentUser to RemoteSigned when persistent scopes are Undefined (even under inherited Process Bypass)" {
         $script:invocations = @()
         function Test-MockPwsh {
@@ -89,6 +105,9 @@ Describe "Set-WinUtilPowerShell7ExecutionPolicy" {
             $global:LASTEXITCODE = 0
             if (($PassedArguments -join " ") -match 'Set-ExecutionPolicy') {
                 return "RemoteSigned"
+            }
+            if (-not (Test-IsPersistentScopeQuery -PassedArguments $PassedArguments)) {
+                throw "Unexpected scope query: $($PassedArguments -join ' ')"
             }
             return @(
                 "MachinePolicy=Undefined",
@@ -110,6 +129,9 @@ Describe "Set-WinUtilPowerShell7ExecutionPolicy" {
             param([Parameter(ValueFromRemainingArguments = $true)]$PassedArguments)
             $script:invocations += ($PassedArguments -join " ")
             $global:LASTEXITCODE = 0
+            if (-not (Test-IsPersistentScopeQuery -PassedArguments $PassedArguments)) {
+                throw "Unexpected scope query: $($PassedArguments -join ' ')"
+            }
             return @(
                 "MachinePolicy=Undefined",
                 "UserPolicy=Undefined",
@@ -130,6 +152,9 @@ Describe "Set-WinUtilPowerShell7ExecutionPolicy" {
             param([Parameter(ValueFromRemainingArguments = $true)]$PassedArguments)
             $script:invocations += ($PassedArguments -join " ")
             $global:LASTEXITCODE = 0
+            if (-not (Test-IsPersistentScopeQuery -PassedArguments $PassedArguments)) {
+                throw "Unexpected scope query: $($PassedArguments -join ' ')"
+            }
             return @(
                 "MachinePolicy=Undefined",
                 "UserPolicy=Undefined",
@@ -151,6 +176,9 @@ Describe "Set-WinUtilPowerShell7ExecutionPolicy" {
             param([Parameter(ValueFromRemainingArguments = $true)]$PassedArguments)
             $script:invocations += ($PassedArguments -join " ")
             $global:LASTEXITCODE = 0
+            if (-not (Test-IsPersistentScopeQuery -PassedArguments $PassedArguments)) {
+                throw "Unexpected scope query: $($PassedArguments -join ' ')"
+            }
             return @(
                 "MachinePolicy=Restricted",
                 "UserPolicy=Undefined",
@@ -173,6 +201,9 @@ Describe "Set-WinUtilPowerShell7ExecutionPolicy" {
             if (($PassedArguments -join " ") -match 'Set-ExecutionPolicy') {
                 return "Restricted"
             }
+            if (-not (Test-IsPersistentScopeQuery -PassedArguments $PassedArguments)) {
+                throw "Unexpected scope query: $($PassedArguments -join ' ')"
+            }
             return @(
                 "MachinePolicy=Undefined",
                 "UserPolicy=Undefined",
@@ -183,6 +214,25 @@ Describe "Set-WinUtilPowerShell7ExecutionPolicy" {
 
         { Set-WinUtilPowerShell7ExecutionPolicy -PwshPath "Test-MockPwsh" } | Should -Not -Throw
         Should -Invoke Write-WinUtilLog -Times 1 -ParameterFilter { $Level -eq "WARN" -and $Message -match "Restricted" }
+    }
+
+    It "warns and skips policy updates when persistent scopes cannot be parsed" {
+        Mock Write-WinUtilLog { }
+        $script:invocations = @()
+        function Test-MockPwsh {
+            param([Parameter(ValueFromRemainingArguments = $true)]$PassedArguments)
+            $script:invocations += ($PassedArguments -join " ")
+            $global:LASTEXITCODE = 0
+            if (-not (Test-IsPersistentScopeQuery -PassedArguments $PassedArguments)) {
+                throw "Unexpected scope query: $($PassedArguments -join ' ')"
+            }
+            return @("CurrentUser=Undefined")
+        }
+
+        Set-WinUtilPowerShell7ExecutionPolicy -PwshPath "Test-MockPwsh"
+
+        $script:invocations.Count | Should -Be 1
+        Should -Invoke Write-WinUtilLog -Times 1 -ParameterFilter { $Level -eq "WARN" -and $Message -match "Could not parse all" }
     }
 }
 
