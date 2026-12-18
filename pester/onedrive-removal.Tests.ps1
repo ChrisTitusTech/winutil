@@ -184,14 +184,85 @@ Describe 'OneDrive removal' {
         Should -Invoke Clear-TestOneDriveEnvironment -Times 0 -Exactly
     }
 
-    It 'uses the newest per-user versioned OneDriveSetup.exe when System32 and SysWOW64 lack it' {
+    It 'uses the newest Microsoft-signed per-user versioned OneDriveSetup.exe when System32 and SysWOW64 lack it' {
         [System.IO.File]::Delete($script:systemSetup)
         $older = Join-Path $Env:LocalAppData 'Microsoft\OneDrive\25.10.0.1\OneDriveSetup.exe'
         $newer = Join-Path $Env:LocalAppData 'Microsoft\OneDrive\26.213.1101.0009\OneDriveSetup.exe'
         New-Item -ItemType File -Path $older -Force | Out-Null
         New-Item -ItemType File -Path $newer -Force | Out-Null
+        Mock Get-AuthenticodeSignature {
+            [pscustomobject]@{
+                Status = 'Valid'
+                SignerCertificate = [pscustomobject]@{
+                    Subject = 'CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington, C=US'
+                }
+            }
+        }
         & $script:removeOneDrive
+        Should -Invoke Get-AuthenticodeSignature -Times 1 -Exactly -ParameterFilter { $LiteralPath -eq $newer }
         Should -Invoke Start-Process -Times 1 -Exactly -ParameterFilter { $FilePath -eq $newer -and $ArgumentList -eq '/uninstall' -and $Wait }
+    }
+
+    It 'skips an unsigned per-user OneDriveSetup.exe without running or deleting files' {
+        [System.IO.File]::Delete($script:systemSetup)
+        $unsigned = Join-Path $Env:LocalAppData 'Microsoft\OneDrive\26.213.1101.0009\OneDriveSetup.exe'
+        New-Item -ItemType File -Path $unsigned -Force | Out-Null
+        Mock Get-AuthenticodeSignature {
+            [pscustomobject]@{
+                Status = 'NotSigned'
+                SignerCertificate = $null
+            }
+        }
+        & $script:removeOneDrive
+        Should -Invoke Get-AuthenticodeSignature -Times 1 -Exactly -ParameterFilter { $LiteralPath -eq $unsigned }
+        Should -Invoke Start-Process -Times 0 -Exactly
+        Should -Invoke Remove-Item -Times 0 -Exactly
+        Should -Invoke Set-Service -Times 1 -Exactly -ParameterFilter { $Name -eq 'OneSyncSvc' -and $StartupType -eq 'Disabled' }
+    }
+
+    It 'skips a per-user OneDriveSetup.exe signed by a non-Microsoft certificate' {
+        [System.IO.File]::Delete($script:systemSetup)
+        $untrusted = Join-Path $Env:LocalAppData 'Microsoft\OneDrive\26.213.1101.0009\OneDriveSetup.exe'
+        New-Item -ItemType File -Path $untrusted -Force | Out-Null
+        Mock Get-AuthenticodeSignature {
+            [pscustomobject]@{
+                Status = 'Valid'
+                SignerCertificate = [pscustomobject]@{
+                    Subject = 'CN=Microsoft Malware Research'
+                }
+            }
+        }
+        & $script:removeOneDrive
+        Should -Invoke Get-AuthenticodeSignature -Times 1 -Exactly -ParameterFilter { $LiteralPath -eq $untrusted }
+        Should -Invoke Start-Process -Times 0 -Exactly
+        Should -Invoke Remove-Item -Times 0 -Exactly
+        Should -Invoke Set-Service -Times 1 -Exactly -ParameterFilter { $Name -eq 'OneSyncSvc' -and $StartupType -eq 'Disabled' }
+    }
+
+    It 'falls back to an older Microsoft-signed per-user OneDriveSetup.exe when a newer directory is unsigned' {
+        [System.IO.File]::Delete($script:systemSetup)
+        $older = Join-Path $Env:LocalAppData 'Microsoft\OneDrive\25.10.0.1\OneDriveSetup.exe'
+        $newer = Join-Path $Env:LocalAppData 'Microsoft\OneDrive\26.213.1101.0009\OneDriveSetup.exe'
+        New-Item -ItemType File -Path $older -Force | Out-Null
+        New-Item -ItemType File -Path $newer -Force | Out-Null
+        Mock Get-AuthenticodeSignature {
+            if ($LiteralPath -eq $older) {
+                return [pscustomobject]@{
+                    Status = 'Valid'
+                    SignerCertificate = [pscustomobject]@{
+                        Subject = 'CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington, C=US'
+                    }
+                }
+            }
+            [pscustomobject]@{
+                Status = 'NotSigned'
+                SignerCertificate = $null
+            }
+        }
+        & $script:removeOneDrive
+        Should -Invoke Get-AuthenticodeSignature -Times 1 -Exactly -ParameterFilter { $LiteralPath -eq $newer }
+        Should -Invoke Get-AuthenticodeSignature -Times 1 -Exactly -ParameterFilter { $LiteralPath -eq $older }
+        Should -Invoke Start-Process -Times 1 -Exactly -ParameterFilter { $FilePath -eq $older -and $ArgumentList -eq '/uninstall' -and $Wait }
     }
 
     It 'skips the uninstaller and leftover cleanup cleanly when no OneDriveSetup.exe is present' {

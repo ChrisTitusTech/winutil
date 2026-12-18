@@ -698,23 +698,29 @@
     "panel": "1",
     "InvokeScript": [
       "
-      $OneDriveSetupCandidates = @()
+      $OneDriveSetupPath = $null
       if (-not [string]::IsNullOrWhiteSpace($Env:SystemRoot)) {
-          $OneDriveSetupCandidates += @(
+          $OneDriveSetupPath = @(
               (Join-Path $Env:SystemRoot \"System32\\OneDriveSetup.exe\"),
               (Join-Path $Env:SystemRoot \"SysWOW64\\OneDriveSetup.exe\")
-          )
+          ) | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
       }
-      if (-not [string]::IsNullOrWhiteSpace($Env:LocalAppData)) {
+      if (-not $OneDriveSetupPath -and -not [string]::IsNullOrWhiteSpace($Env:LocalAppData)) {
           $PerUserOneDriveRoot = Join-Path $Env:LocalAppData \"Microsoft\\OneDrive\"
           if (Test-Path -LiteralPath $PerUserOneDriveRoot -PathType Container) {
-              $OneDriveSetupCandidates += Get-ChildItem -LiteralPath $PerUserOneDriveRoot -Directory -ErrorAction SilentlyContinue |
+              $OneDriveSetupPath = Get-ChildItem -LiteralPath $PerUserOneDriveRoot -Directory -ErrorAction SilentlyContinue |
                   Where-Object { $v = $null; [version]::TryParse($_.Name, [ref]$v) } |
                   Sort-Object { [version]$_.Name } -Descending |
-                  ForEach-Object { Join-Path $_.FullName \"OneDriveSetup.exe\" }
+                  ForEach-Object { Join-Path $_.FullName \"OneDriveSetup.exe\" } |
+                  Where-Object {
+                      if (Test-Path -LiteralPath $_ -PathType Leaf) {
+                          $sig = Get-AuthenticodeSignature -LiteralPath $_ -ErrorAction SilentlyContinue
+                          $sig -and $sig.Status -eq 'Valid' -and $sig.SignerCertificate -and $sig.SignerCertificate.Subject -match '(^|,\\s*)CN=Microsoft Corporation(,|$)'
+                      }
+                  } |
+                  Select-Object -First 1
           }
       }
-      $OneDriveSetupPath = $OneDriveSetupCandidates | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
 
       if ($OneDriveSetupPath) {
           $OneDrivePath = $Env:OneDrive
