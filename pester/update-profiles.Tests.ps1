@@ -94,6 +94,7 @@ Describe "Invoke-WPFUpdatesdisable" {
         Mock Set-Service { }
         Mock Stop-Service { }
         Mock Remove-Item { }
+        Mock Get-ChildItem { }
         Mock Get-ScheduledTask {
             [pscustomobject]@{
                 TaskPath = $TaskPath
@@ -163,6 +164,33 @@ Describe "Invoke-WPFUpdatesdisable" {
             $Path -eq "$env:windir\SoftwareDistribution\*" -and
                 $Recurse -eq $true -and
                 $Force -eq $true
+        }
+    }
+
+    It "reports the SoftwareDistribution folder as cleared when nothing remains" {
+        Invoke-WPFUpdatesdisable
+
+        Should -Invoke -CommandName Write-WinUtilLog -Times 1 -Exactly -ParameterFilter {
+            $Message -eq "Cleared SoftwareDistribution folder."
+        }
+        Should -Not -Invoke -CommandName Write-WinUtilLog -ParameterFilter {
+            $Level -eq "WARN"
+        }
+    }
+
+    It "warns instead of reporting success when SoftwareDistribution items remain" {
+        Mock Get-ChildItem {
+            [pscustomobject]@{ Name = "DataStore" }
+        }
+
+        Invoke-WPFUpdatesdisable
+
+        Should -Invoke -CommandName Write-WinUtilLog -Times 1 -Exactly -ParameterFilter {
+            $Message -eq "SoftwareDistribution cleanup left items in place." -and
+                $Level -eq "WARN"
+        }
+        Should -Not -Invoke -CommandName Write-WinUtilLog -ParameterFilter {
+            $Message -eq "Cleared SoftwareDistribution folder."
         }
     }
 

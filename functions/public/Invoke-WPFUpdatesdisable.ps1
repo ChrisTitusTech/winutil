@@ -40,8 +40,14 @@ function Invoke-WPFUpdatesdisable {
     }
 
     Remove-Item -Path "$env:windir\SoftwareDistribution\*" -Recurse -Force -ErrorAction SilentlyContinue
-    Write-Host "Cleared SoftwareDistribution folder."
-    Write-WinUtilLog -Component "Updates" -Message "Cleared SoftwareDistribution folder."
+    $remaining = Get-ChildItem -Path "$env:windir\SoftwareDistribution" -Force -ErrorAction SilentlyContinue
+    if ($remaining) {
+        Write-Host "Could not fully clear SoftwareDistribution folder." -ForegroundColor Yellow
+        Write-WinUtilLog -Component "Updates" -Message "SoftwareDistribution cleanup left items in place." -Level "WARN"
+    } else {
+        Write-Host "Cleared SoftwareDistribution folder."
+        Write-WinUtilLog -Component "Updates" -Message "Cleared SoftwareDistribution folder."
+    }
 
     Write-Host "Disabling update related scheduled tasks..." -ForegroundColor Yellow
     Write-WinUtilLog -Component "Updates" -Message "Disabling update related scheduled tasks."
