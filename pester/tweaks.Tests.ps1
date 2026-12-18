@@ -612,3 +612,60 @@ Describe "Invoke-WPFundoall" {
         }
     }
 }
+
+Describe "WPFTweaksDeleteTempFiles" {
+    It "preserves PowerShell 7 Windows compatibility proxy folders while removing other temp entries" {
+        $tweaks = Get-Content (Join-Path $PSScriptRoot '..\config\tweaks.json') -Raw | ConvertFrom-Json
+        $scriptBlock = [scriptblock]::Create(($tweaks.WPFTweaksDeleteTempFiles.InvokeScript -join "`n"))
+
+        $savedTemp = $Env:Temp
+        $savedSystemRoot = $Env:SystemRoot
+        $fixture = Join-Path $TestDrive ([guid]::NewGuid().ToString())
+        $userTemp = Join-Path $fixture 'UserTemp'
+        $winTemp = Join-Path $fixture 'Windows\Temp'
+        New-Item -ItemType Directory -Path $userTemp, $winTemp -Force | Out-Null
+        $proxyDir = Join-Path $userTemp 'remoteIpMoProxy_MicrosoftPowerShellManagement_1.0.0.0_localhost_abc'
+        $proxyFile = Join-Path $proxyDir 'proxy.psm1'
+        $regularFile = Join-Path $userTemp 'stale.tmp'
+        $winFile = Join-Path $winTemp 'win.tmp'
+        New-Item -ItemType File -Path $proxyFile, $regularFile, $winFile -Force | Out-Null
+
+        try {
+            $Env:Temp = $userTemp
+            $Env:SystemRoot = Join-Path $fixture 'Windows'
+            & $scriptBlock
+            Test-Path -LiteralPath $proxyFile | Should -BeTrue
+            Test-Path -LiteralPath $regularFile | Should -BeFalse
+            Test-Path -LiteralPath $winFile | Should -BeFalse
+        } finally {
+            $Env:Temp = $savedTemp
+            $Env:SystemRoot = $savedSystemRoot
+        }
+    }
+
+    It "preserves compatibility proxy folders when Temp points to SystemRoot\Temp" {
+        $tweaks = Get-Content (Join-Path $PSScriptRoot '..\config\tweaks.json') -Raw | ConvertFrom-Json
+        $scriptBlock = [scriptblock]::Create(($tweaks.WPFTweaksDeleteTempFiles.InvokeScript -join "`n"))
+
+        $savedTemp = $Env:Temp
+        $savedSystemRoot = $Env:SystemRoot
+        $fixture = Join-Path $TestDrive ([guid]::NewGuid().ToString())
+        $winTemp = Join-Path $fixture 'Windows\Temp'
+        New-Item -ItemType Directory -Path $winTemp -Force | Out-Null
+        $proxyDir = Join-Path $winTemp 'remoteIpMoProxy_MicrosoftPowerShellManagement_1.0.0.0_localhost_abc'
+        $proxyFile = Join-Path $proxyDir 'proxy.psm1'
+        $winFile = Join-Path $winTemp 'win.tmp'
+        New-Item -ItemType File -Path $proxyFile, $winFile -Force | Out-Null
+
+        try {
+            $Env:Temp = $winTemp
+            $Env:SystemRoot = Join-Path $fixture 'Windows'
+            & $scriptBlock
+            Test-Path -LiteralPath $proxyFile | Should -BeTrue
+            Test-Path -LiteralPath $winFile | Should -BeFalse
+        } finally {
+            $Env:Temp = $savedTemp
+            $Env:SystemRoot = $savedSystemRoot
+        }
+    }
+}
