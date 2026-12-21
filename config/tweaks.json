@@ -1038,7 +1038,9 @@
     "InvokeScript": [
       "
       $Appx = (Get-AppxPackage MicrosoftWindows.Client.CoreAI).PackageFullName
-      $Sid = (Get-LocalUser $Env:UserName).Sid.Value
+      # The SID of the account this runs as; Get-LocalUser only finds local accounts,
+      # so it fails for domain and Microsoft Entra ID accounts
+      $Sid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
 
       New-Item \"HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Appx\\AppxAllUserStore\\EndOfLife\\$Sid\\$Appx\" -Force
 
