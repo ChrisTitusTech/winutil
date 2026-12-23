@@ -47,7 +47,12 @@ Describe "Invoke-WPFFixesUpdate" {
         Mock Remove-ItemProperty { $script:removedValues.Add("$Path|$Name") }
         Mock Set-ItemProperty { }
         Mock Get-ItemProperty { }
-        Mock Start-Process { $script:startedProcesses.Add($FilePath) }
+        Mock Start-Process {
+            $script:startedProcesses.Add($FilePath)
+            if ($PassThru) { [pscustomobject]@{ ExitCode = 0 } }
+        }
+        Mock Show-WinUtilMessage { }
+        Mock Write-WinUtilLog { }
         Mock Get-Service { }
         Mock Set-Service { }
         Mock Start-Service { }
@@ -127,6 +132,7 @@ Describe "Invoke-WPFFixesUpdate" {
             $script:startedProcesses.Add($FilePath)
             if ($FilePath -eq "gpupdate") {
                 $script:removedBeforeRefresh = $script:removedKeys.Count + $script:removedValues.Count
+                [pscustomobject]@{ ExitCode = 0 }
             }
         }
 
@@ -136,5 +142,23 @@ Describe "Invoke-WPFFixesUpdate" {
         $script:removedBeforeRefresh | Should -Be ($script:removedKeys.Count + $script:removedValues.Count)
         $script:startedProcesses | Should -Not -Contain "secedit"
         $script:startedProcesses | Should -Not -Contain "cmd.exe"
+    }
+
+    It "only says Group Policy settings still apply when gpupdate succeeds (exit code <ExitCode>)" -ForEach @(
+        @{ ExitCode = 0; Icon = "Information"; Text = "*still apply*"; Warnings = 0 }
+        @{ ExitCode = 1; Icon = "Warning"; Text = "*could not be refreshed*"; Warnings = 1 }
+    ) {
+        $script:refreshExitCode = $ExitCode
+        $expectedIcon = $Icon
+        $expectedText = $Text
+        Mock Start-Process { [pscustomobject]@{ ExitCode = $script:refreshExitCode } } -ParameterFilter { $FilePath -eq "gpupdate" }
+
+        Invoke-WPFFixesUpdate
+
+        Should -Invoke -CommandName Show-WinUtilMessage -Times 1 -Exactly
+        Should -Invoke -CommandName Show-WinUtilMessage -Times 1 -Exactly -ParameterFilter {
+            $Icon -eq $expectedIcon -and $Message -like $expectedText
+        }
+        Should -Invoke -CommandName Write-WinUtilLog -Times $Warnings -Exactly -ParameterFilter { $Level -eq "WARN" }
     }
 }

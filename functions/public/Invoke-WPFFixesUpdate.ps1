@@ -157,7 +157,14 @@ function Invoke-WPFFixesUpdate {
     Remove-Item -Path "HKLM:\Software\Microsoft\WindowsSelfHost" -Recurse -Force -ErrorAction SilentlyContinue
     Remove-Item -Path "HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\WindowsStore\WindowsUpdate" -Recurse -Force -ErrorAction SilentlyContinue
     # Put back update policies that are managed through Group Policy, such as WSUS on a domain PC
-    Start-Process -NoNewWindow -FilePath "gpupdate" -ArgumentList "/force" -Wait
+    $policyRefresh = Start-Process -NoNewWindow -FilePath "gpupdate" -ArgumentList "/force" -Wait -PassThru
+    $policyMessage = "Update policies set through Group Policy still apply."
+    $messageIcon = "Information"
+    if ($policyRefresh.ExitCode -ne 0) {
+        Write-WinUtilLog -Level "WARN" -Component "Updates" -Message "gpupdate failed with exit code $($policyRefresh.ExitCode)."
+        $policyMessage = "Group Policy could not be refreshed, so update policies set by your organization may be missing."
+        $messageIcon = "Warning"
+    }
     Write-Progress -Id 7 -ParentId 0 -Activity "Removing Group Policy Windows Update settings" -Status "Completed" -PercentComplete 100
 
 
@@ -205,7 +212,7 @@ function Invoke-WPFFixesUpdate {
     Write-Progress -Id 10 -ParentId 0 -Activity "Forcing discovery" -Status "Completed" -PercentComplete 100
     Write-Progress -Id 0 -Activity "Repairing Windows Update" -Status "Completed" -PercentComplete 100
 
-    Show-WinUtilMessage -Message "Windows Update has been reset. Update policies set through Group Policy still apply.`nPlease reboot your computer." -Title "Reset Windows Update" -Button "OK" -Icon "Information" | Out-Null
+    Show-WinUtilMessage -Message "Windows Update has been reset. $policyMessage`nPlease reboot your computer." -Title "Reset Windows Update" -Button "OK" -Icon $messageIcon | Out-Null
 
     # Remove the progress bars
     foreach ($id in 0..10) {
