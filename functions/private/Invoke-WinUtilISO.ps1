@@ -690,7 +690,7 @@ function Invoke-WinUtilISOExport {
             $oscdimg = Get-WinUtilOscdimgPath
             if (-not $oscdimg) {
                 Set-WinUtilISOStep -Step "Output"
-                Show-WinUtilMessage -Message "oscdimg.exe could not be found or installed automatically.`n`nPlease install it manually:`n  winget install -e --id Microsoft.OSCDIMG`n`nOr install the Windows ADK from:`nhttps://learn.microsoft.com/windows-hardware/get-started/adk-install" -Title "oscdimg Not Found" -Button "OK" -Icon "Warning" | Out-Null
+                Show-WinUtilMessage -Message "oscdimg.exe could not be found or installed automatically.`n`nPlease install it manually from a non-administrator terminal:`n  winget install -e --id Microsoft.OSCDIMG`n`nOr add --scope machine in an elevated terminal.`n`nOr install the Windows ADK from:`nhttps://learn.microsoft.com/windows-hardware/get-started/adk-install" -Title "oscdimg Not Found" -Button "OK" -Icon "Warning" | Out-Null
                 throw "oscdimg.exe could not be found or installed automatically."
             }
 
@@ -826,11 +826,13 @@ function Get-WinUtilOscdimgPath {
         Install-WinUtilWinget
 
         $winget = Get-Command winget
-        $result = & $winget install -e --id Microsoft.OSCDIMG --accept-package-agreements --accept-source-agreements
+        # WinUtil runs elevated, and WinGet blocks installing portable packages into user scope
+        # from an administrator context (APPINSTALLER_CLI_ERROR_ADMIN_CONTEXT_ACTION_PROHIBITED).
+        $result = & $winget install -e --id Microsoft.OSCDIMG --accept-package-agreements --accept-source-agreements --scope machine
         Write-WinUtilISOLog "winget output: $result"
 
-        # The same search as before the install: winget honours a configured scope and package
-        # root, so the file does not necessarily land under the per-user package directory
+        # The same search as before the install: winget honours a configured package root, and
+        # machine-scope installs land under ProgramFiles\WinGet rather than per-user AppData
         $oscdimg = Find-WinUtilOscdimg
     } catch {
         Write-WinUtilISOLog -Level "WARN" -Message "winget not available or install failed: $_"
