@@ -365,7 +365,7 @@ Describe "Win11 Creator setup media" {
         It "stops when the ISO contents do not fit" {
             Mock Get-Volume { [pscustomobject]@{ SizeRemaining = 2047 } }
             { Assert-WinUtilISOFreeSpace -Source $script:spaceSource -Destination $TestDrive } |
-                Should -Throw "Not enough free disk space*"
+                Should -Throw "Not enough free disk space*Free up at least 0.01 GB more*"
         }
 
         It "continues when the ISO contents fit" {
@@ -380,9 +380,13 @@ Describe "Win11 Creator setup media" {
 
         It "runs before the ISO copy" {
             $modify = Get-WinUtilFunctionText -Path $script:isoWorkflowPath -FunctionName "Invoke-WinUtilISOModify"
-            $check = $modify.IndexOf("Assert-WinUtilISOFreeSpace")
-            $check | Should -BeGreaterThan -1
-            $check | Should -BeLessThan $modify.IndexOf("Invoke-WinUtilRobocopy")
+            $calls = [scriptblock]::Create($modify).Ast.FindAll({
+                param($node)
+                $node -is [System.Management.Automation.Language.CommandAst]
+            }, $true) | Sort-Object { $_.Extent.StartOffset } | ForEach-Object { $_.GetCommandName() } |
+                Where-Object { $_ -in "Assert-WinUtilISOFreeSpace", "Invoke-WinUtilRobocopy" }
+
+            $calls | Should -Be @("Assert-WinUtilISOFreeSpace", "Invoke-WinUtilRobocopy")
         }
     }
 

@@ -52,7 +52,8 @@ function Assert-WinUtilISOFreeSpace {
     Write-WinUtilISOLog "ISO content size: $requiredGB GB. Free space for the working directory: $freeGB GB."
 
     if ($requiredBytes -gt $freeBytes) {
-        throw "Not enough free disk space to copy the ISO to $Destination. Required: $requiredGB GB, available: $freeGB GB. Free up 10-15 GB and try again."
+        $shortfallGB = [math]::Ceiling(($requiredBytes - $freeBytes) / 1GB * 100) / 100
+        throw "Not enough free disk space to copy the ISO to $Destination. Required: $requiredGB GB, available: $freeGB GB. Free up at least $shortfallGB GB more and try again."
     }
 }
 
