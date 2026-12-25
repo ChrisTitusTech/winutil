@@ -18,7 +18,7 @@ function Invoke-WinUtilRobocopy {
         [string[]]$Arguments = @()
     )
 
-    & robocopy $Source $Destination @Arguments /R:3 /W:5
+    & robocopy $Source $Destination @Arguments /R:3 /W:1
     $code = $LASTEXITCODE
 
     if ($code -ge 8) {

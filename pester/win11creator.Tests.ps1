@@ -349,7 +349,7 @@ Describe "Win11 Creator setup media" {
         { Invoke-WinUtilRobocopy -Source "F:" -Destination "C:\work" -Arguments @("/E") } |
             Should -Throw "*exit code 8*"
 
-        $script:robocopyArgs | Should -Be @("F:", "C:\work", "/E", "/R:3", "/W:5")
+        $script:robocopyArgs | Should -Be @("F:", "C:\work", "/E", "/R:3", "/W:1")
     }
 
     Context "ISO working directory free space" {
