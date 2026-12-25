@@ -341,6 +341,51 @@ Describe "Win11 Creator setup media" {
         $script:modifyFunction.IndexOf('$sync["Win11ISOImagePath"] = $null', $finallyIndex) | Should -BeGreaterThan $finallyIndex
     }
 
+    It "bounds robocopy retries so a full disk fails instead of hanging" {
+        . ([scriptblock]::Create((Get-WinUtilFunctionText -Path $script:isoWorkflowPath -FunctionName "Invoke-WinUtilRobocopy")))
+        function Write-WinUtilISOLog { }
+        function robocopy { $script:robocopyArgs = $args; $global:LASTEXITCODE = 8 }
+
+        { Invoke-WinUtilRobocopy -Source "F:" -Destination "C:\work" -Arguments @("/E") } |
+            Should -Throw "*exit code 8*"
+
+        $script:robocopyArgs | Should -Be @("F:", "C:\work", "/E", "/R:3", "/W:5")
+    }
+
+    Context "ISO working directory free space" {
+        BeforeAll {
+            . ([scriptblock]::Create((Get-WinUtilFunctionText -Path $script:isoWorkflowPath -FunctionName "Assert-WinUtilISOFreeSpace")))
+            function Write-WinUtilISOLog { }
+
+            $script:spaceSource = Join-Path $TestDrive "iso_source"
+            New-Item -ItemType Directory -Path (Join-Path $script:spaceSource "sources") -Force | Out-Null
+            [System.IO.File]::WriteAllBytes((Join-Path $script:spaceSource "sources\install.wim"), [byte[]]::new(2048))
+        }
+
+        It "stops when the ISO contents do not fit" {
+            Mock Get-Volume { [pscustomobject]@{ SizeRemaining = 2047 } }
+            { Assert-WinUtilISOFreeSpace -Source $script:spaceSource -Destination $TestDrive } |
+                Should -Throw "Not enough free disk space*"
+        }
+
+        It "continues when the ISO contents fit" {
+            Mock Get-Volume { [pscustomobject]@{ SizeRemaining = 2048 } }
+            { Assert-WinUtilISOFreeSpace -Source $script:spaceSource -Destination $TestDrive } | Should -Not -Throw
+        }
+
+        It "continues when the volume cannot be read" {
+            Mock Get-Volume { }
+            { Assert-WinUtilISOFreeSpace -Source $script:spaceSource -Destination $TestDrive } | Should -Not -Throw
+        }
+
+        It "runs before the ISO copy" {
+            $modify = Get-WinUtilFunctionText -Path $script:isoWorkflowPath -FunctionName "Invoke-WinUtilISOModify"
+            $check = $modify.IndexOf("Assert-WinUtilISOFreeSpace")
+            $check | Should -BeGreaterThan -1
+            $check | Should -BeLessThan $modify.IndexOf("Invoke-WinUtilRobocopy")
+        }
+    }
+
     It "retries existing-work discovery after the active job finishes" {
         $script:checkExistingWorkFunction | Should -Match ([regex]::Escape('Invoke-WinUtilWhenIdle -DelayMilliseconds 500'))
         $script:checkExistingWorkFunction | Should -Match ([regex]::Escape('Invoke-WinUtilISOCheckExistingWork'))

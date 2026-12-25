@@ -8,6 +8,9 @@ function Invoke-WinUtilRobocopy {
             are success: 1 means files were copied, 3 means copied plus extras. 8 and above mean
             at least one file did not make it, which produces media that looks complete and does
             not boot.
+
+            Retries are bounded because robocopy's defaults (1,000,000 retries, 30 seconds apart)
+            turn a full disk into a copy that never returns, so the exit code is never seen.
     #>
     param(
         [Parameter(Mandatory)][string]$Source,
@@ -15,7 +18,7 @@ function Invoke-WinUtilRobocopy {
         [string[]]$Arguments = @()
     )
 
-    & robocopy $Source $Destination @Arguments
+    & robocopy $Source $Destination @Arguments /R:3 /W:5
     $code = $LASTEXITCODE
 
     if ($code -ge 8) {
@@ -23,6 +26,34 @@ function Invoke-WinUtilRobocopy {
     }
 
     Write-WinUtilISOLog "robocopy finished with exit code $code."
+}
+
+function Assert-WinUtilISOFreeSpace {
+    <#
+        .SYNOPSIS
+            Fails the job when the drive holding Destination has no room for a copy of Source
+    #>
+    param(
+        [Parameter(Mandatory)][string]$Source,
+        [Parameter(Mandatory)][string]$Destination
+    )
+
+    $volume = Get-Volume -FilePath $Destination -ErrorAction SilentlyContinue
+    if (-not $volume) {
+        Write-WinUtilISOLog -Level "WARN" -Message "Could not read the free space for $Destination; continuing without the check."
+        return
+    }
+
+    $requiredBytes = [int64](Get-ChildItem -LiteralPath $Source -File -Recurse -Force | Measure-Object -Property Length -Sum).Sum
+    $freeBytes = [int64]$volume.SizeRemaining
+    $requiredGB = [math]::Round($requiredBytes / 1GB, 2)
+    $freeGB = [math]::Round($freeBytes / 1GB, 2)
+
+    Write-WinUtilISOLog "ISO content size: $requiredGB GB. Free space for the working directory: $freeGB GB."
+
+    if ($requiredBytes -gt $freeBytes) {
+        throw "Not enough free disk space to copy the ISO to $Destination. Required: $requiredGB GB, available: $freeGB GB. Free up 10-15 GB and try again."
+    }
 }
 
 function Write-WinUtilISOLog {
@@ -408,6 +439,7 @@ function Invoke-WinUtilISOModify {
 
             $isoContents = Join-Path $workDir "iso_contents"
             New-Item -ItemType Directory -Path $isoContents -Force | Out-Null
+            Assert-WinUtilISOFreeSpace -Source "$DriveLetter\" -Destination $isoContents
             Step-WinUtilJob -Status "Copying ISO contents..." -Percent 10
 
             Write-WinUtilISOLog "Copying ISO contents from $DriveLetter to $isoContents..."

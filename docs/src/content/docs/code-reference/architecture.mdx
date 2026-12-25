@@ -148,7 +148,8 @@ The **Win11 Creator** is a specialized subsystem within Winutil that creates cus
   - `Write-WinUtilISOLog`: Posts log messages to UI status box and session log
   - `Set-WinUtilISOStep`: Controls wizard navigation state
   - `Get-WinUtilEditionIdFromName`: Maps edition display names to setup edition IDs
-  - `Invoke-WinUtilRobocopy`: Copies files with exit code verification
+  - `Invoke-WinUtilRobocopy`: Copies files with bounded retries and exit code verification
+  - `Assert-WinUtilISOFreeSpace`: Stops before the ISO copy when the working drive is too full
   - `Find-WinUtilOscdimg` / `Get-WinUtilOscdimgPath`: Locates or installs `oscdimg.exe`
 
 - `Invoke-WinUtilISOUSB.ps1`: USB drive detection and formatting
