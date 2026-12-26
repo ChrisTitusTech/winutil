@@ -374,27 +374,43 @@ Describe "Win11 Creator setup media" {
     Context "ISO working directory free space" {
         BeforeAll {
             . ([scriptblock]::Create((Get-WinUtilFunctionText -Path $script:isoWorkflowPath -FunctionName "Assert-WinUtilISOFreeSpace")))
-            function Write-WinUtilISOLog { }
+            function Write-WinUtilISOLog { param($Message, $Level) }
 
             $script:spaceSource = Join-Path $TestDrive "iso_source"
             New-Item -ItemType Directory -Path (Join-Path $script:spaceSource "sources") -Force | Out-Null
             [System.IO.File]::WriteAllBytes((Join-Path $script:spaceSource "sources\install.wim"), [byte[]]::new(2048))
         }
 
-        It "stops when the ISO contents do not fit" {
-            Mock Get-Volume { [pscustomobject]@{ SizeRemaining = 2047 } }
+        It "stops when the ISO contents and 1 GB spare do not fit" {
+            Mock Get-Volume { [pscustomobject]@{ SizeRemaining = 1GB + 2047 } }
             { Assert-WinUtilISOFreeSpace -Source $script:spaceSource -Destination $TestDrive } |
                 Should -Throw "Not enough free disk space*Free up at least 0.01 GB more*"
         }
 
-        It "continues when the ISO contents fit" {
-            Mock Get-Volume { [pscustomobject]@{ SizeRemaining = 2048 } }
+        It "continues when the ISO contents and 1 GB spare fit" {
+            Mock Get-Volume { [pscustomobject]@{ SizeRemaining = 1GB + 2048 } }
             { Assert-WinUtilISOFreeSpace -Source $script:spaceSource -Destination $TestDrive } | Should -Not -Throw
         }
 
         It "continues when the volume cannot be read" {
             Mock Get-Volume { }
             { Assert-WinUtilISOFreeSpace -Source $script:spaceSource -Destination $TestDrive } | Should -Not -Throw
+        }
+
+        It "stops when the ISO contents cannot be read in full" {
+            Mock Get-Volume { [pscustomobject]@{ SizeRemaining = 100GB } }
+            { Assert-WinUtilISOFreeSpace -Source (Join-Path $TestDrive "missing") -Destination $TestDrive } | Should -Throw
+        }
+
+        It "logs <Warnings> warning(s) with <FreeGB> GB free and driver injection set to <Inject>" -ForEach @(
+            @{ FreeGB = 14; Inject = $true; Warnings = 1 }
+            @{ FreeGB = 15; Inject = $true; Warnings = 0 }
+            @{ FreeGB = 14; Inject = $false; Warnings = 0 }
+        ) {
+            Mock Get-Volume { [pscustomobject]@{ SizeRemaining = $FreeGB * 1GB } }
+            Mock Write-WinUtilISOLog { }
+            { Assert-WinUtilISOFreeSpace -Source $script:spaceSource -Destination $TestDrive -InjectDrivers:$Inject } | Should -Not -Throw
+            Should -Invoke Write-WinUtilISOLog -Times $Warnings -Exactly -ParameterFilter { $Level -eq "WARN" }
         }
 
         It "runs before the ISO copy" {

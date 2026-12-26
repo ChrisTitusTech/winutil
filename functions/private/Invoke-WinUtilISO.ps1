@@ -32,10 +32,16 @@ function Assert-WinUtilISOFreeSpace {
     <#
         .SYNOPSIS
             Fails the job when the drive holding Destination has no room for a copy of Source
+
+        .DESCRIPTION
+            1 GB is kept spare on top of the file sizes for cluster overhead and the setup files
+            written after the copy. Driver injection needs more, but how much depends on the
+            drivers, so low space for it is only a warning.
     #>
     param(
         [Parameter(Mandatory)][string]$Source,
-        [Parameter(Mandatory)][string]$Destination
+        [Parameter(Mandatory)][string]$Destination,
+        [switch]$InjectDrivers
     )
 
     $volume = Get-Volume -FilePath $Destination -ErrorAction SilentlyContinue
@@ -44,16 +50,21 @@ function Assert-WinUtilISOFreeSpace {
         return
     }
 
-    $requiredBytes = [int64](Get-ChildItem -LiteralPath $Source -File -Recurse -Force | Measure-Object -Property Length -Sum).Sum
+    $contentBytes = [int64](Get-ChildItem -LiteralPath $Source -File -Recurse -Force -ErrorAction Stop | Measure-Object -Property Length -Sum).Sum
+    $requiredBytes = $contentBytes + 1GB
     $freeBytes = [int64]$volume.SizeRemaining
     $requiredGB = [math]::Round($requiredBytes / 1GB, 2)
     $freeGB = [math]::Round($freeBytes / 1GB, 2)
 
-    Write-WinUtilISOLog "ISO content size: $requiredGB GB. Free space for the working directory: $freeGB GB."
+    Write-WinUtilISOLog "Space required for the ISO copy: $requiredGB GB. Free space for the working directory: $freeGB GB."
 
     if ($requiredBytes -gt $freeBytes) {
         $shortfallGB = [math]::Ceiling(($requiredBytes - $freeBytes) / 1GB * 100) / 100
         throw "Not enough free disk space to copy the ISO to $Destination. Required: $requiredGB GB, available: $freeGB GB. Free up at least $shortfallGB GB more and try again."
+    }
+
+    if ($InjectDrivers -and $freeBytes -lt 15GB) {
+        Write-WinUtilISOLog -Level "WARN" -Message "Driver injection can use up to 15 GB and only $freeGB GB is free. Free up space if it fails."
     }
 }
 
@@ -440,7 +451,7 @@ function Invoke-WinUtilISOModify {
 
             $isoContents = Join-Path $workDir "iso_contents"
             New-Item -ItemType Directory -Path $isoContents -Force | Out-Null
-            Assert-WinUtilISOFreeSpace -Source "$DriveLetter\" -Destination $isoContents
+            Assert-WinUtilISOFreeSpace -Source "$DriveLetter\" -Destination $isoContents -InjectDrivers:$InjectDrivers
             Step-WinUtilJob -Status "Copying ISO contents..." -Percent 10
 
             Write-WinUtilISOLog "Copying ISO contents from $DriveLetter to $isoContents..."
