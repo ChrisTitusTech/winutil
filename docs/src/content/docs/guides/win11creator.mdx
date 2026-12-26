@@ -53,7 +53,6 @@ Then click **Run Windows ISO Modification and Creator** to start the customizati
 - **Bypass hardware checks** — removes TPM, Secure Boot, CPU, RAM, and storage requirement enforcement so the ISO installs on unsupported hardware
 - **Enable local account setup** — injects an `autounattend.xml` that skips the Microsoft account screen during OOBE
 - **Disable BitLocker and device encryption** — removes startup overhead
-- **Disable Chat icon** — removes chat taskbar button
 - **Pin the selected edition during setup** — writes setup metadata so OEM firmware keys for a different edition do not force the installer down the wrong product-key path
 
 **Privacy & Telemetry Tweaks:**
@@ -129,7 +128,7 @@ When you install Windows 11 from your modified ISO:
 - **No Microsoft account required** — create a local account directly during setup
 - **No hardware checks** — installs on machines without TPM 2.0, Secure Boot, or supported CPUs
 - **Dark mode enabled by default**
-- **Empty taskbar and Start Menu** — no pinned apps, Chat icon removed
+- **Empty taskbar and Start Menu** — no pinned apps
 - **Windows Update disabled during OOBE** — automatically re-enabled on first login to prevent setup interruptions
 - **BitLocker disabled** — removes startup overhead on first boot
 
