@@ -11,27 +11,18 @@ jobs:
   lint:
     name: PS Script Analyzer
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1/2, 2/2]
     steps:
     - uses: actions/checkout@v7
       with:
         persist-credentials: false
     - name: Test workflow scripts
       run: node --test .github/tests/*.test.cjs
-    - name: Install PSScriptAnalyzer
-      run: |
-        Set-PSRepository -Name PSGallery -InstallationPolicy Trusted
-        Install-Module -Name PSScriptAnalyzer -RequiredVersion 1.20.0 -Scope CurrentUser -Force
-        Import-Module PSScriptAnalyzer -RequiredVersion 1.20.0 -Force
-        Get-Module PSScriptAnalyzer | Select-Object Name, Version, Path
-      shell: pwsh
     - name: Run PSScriptAnalyzer
-      run: |
-        $results = Invoke-ScriptAnalyzer -Path . -Settings ./lint/PSScriptAnalyser.ps1 -Recurse
-        if ($results) {
-            $results | Format-Table -AutoSize | Out-String -Width 4096 | Write-Host
-        } else {
-            Write-Host "PSScriptAnalyzer found no diagnostics."
-        }
+      run: ./.github/scripts/Invoke-ScriptAnalyzerShard.ps1 ${{ matrix.shard }}
       shell: pwsh
   test:
     runs-on: windows-latest
