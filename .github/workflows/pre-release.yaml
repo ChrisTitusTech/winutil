@@ -13,8 +13,6 @@ jobs:
     runs-on: windows-latest
     outputs:
       version: ${{ steps.extract_version.outputs.version }}
-    env:
-      CERTIFICATE_BASE64: ${{ secrets.CERTIFICATE_BASE64 }}
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v7
