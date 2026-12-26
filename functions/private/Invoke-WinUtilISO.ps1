@@ -64,7 +64,7 @@ function Assert-WinUtilISOFreeSpace {
     }
 
     if ($InjectDrivers -and $freeBytes -lt 15GB) {
-        Write-WinUtilISOLog -Level "WARN" -Message "Driver injection can use up to 15 GB and only $freeGB GB is free. Free up space if it fails."
+        Write-WinUtilISOLog -Level "WARN" -Message "Creating an ISO with driver injection can use up to 15 GB in total and only $freeGB GB is free. Free up space if it fails."
     }
 }
 
