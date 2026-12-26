@@ -22,12 +22,11 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - name: Build docs container
-        working-directory: docs
-        run: docker compose build winutil-astro
       - name: Build docs site
         working-directory: docs
         run: |
-          # The image runs as node (UID 1000), which needs write access to the bind mount.
+          # The container runs as node (UID 1000), which needs write access to the bind mount.
           sudo chown -R 1000:1000 .
-          docker compose run --rm winutil-astro npm run build
+          # The Dockerfile's base image, because a site build does not use the Playwright browsers it adds.
+          docker run --rm --user node --env ASTRO_TELEMETRY_DISABLED=1 --volume "$PWD:/app" --workdir /app \
+            node:24-bookworm-slim sh -c "npm ci && npm run build"
