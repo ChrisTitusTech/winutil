@@ -7,7 +7,10 @@ function Invoke-WinUtilRobocopy {
             robocopy reports through its exit code rather than by throwing, and codes below 8
             are success: 1 means files were copied, 3 means copied plus extras. 8 and above mean
             at least one file did not make it, which produces media that looks complete and does
-            not boot.
+            not boot. A negative code means robocopy crashed or was killed partway through.
+
+            Retries are bounded because robocopy's defaults (1,000,000 retries, 30 seconds apart)
+            turn a full disk into a copy that never returns, so the exit code is never seen.
     #>
     param(
         [Parameter(Mandatory)][string]$Source,
@@ -15,14 +18,54 @@ function Invoke-WinUtilRobocopy {
         [string[]]$Arguments = @()
     )
 
-    & robocopy $Source $Destination @Arguments
+    & robocopy $Source $Destination @Arguments /R:3 /W:1 /NP
     $code = $LASTEXITCODE
 
-    if ($code -ge 8) {
+    if ($code -lt 0 -or $code -ge 8) {
         throw "robocopy could not copy every file from $Source to $Destination (exit code $code)."
     }
 
     Write-WinUtilISOLog "robocopy finished with exit code $code."
+}
+
+function Assert-WinUtilISOFreeSpace {
+    <#
+        .SYNOPSIS
+            Fails the job when the drive holding Destination has no room for a copy of Source
+
+        .DESCRIPTION
+            1 GB is kept spare on top of the file sizes for cluster overhead and the setup files
+            written after the copy. Driver injection needs more, but how much depends on the
+            drivers, so low space for it is only a warning.
+    #>
+    param(
+        [Parameter(Mandatory)][string]$Source,
+        [Parameter(Mandatory)][string]$Destination,
+        [switch]$InjectDrivers
+    )
+
+    $volume = Get-Volume -FilePath $Destination -ErrorAction SilentlyContinue
+    if (-not $volume) {
+        Write-WinUtilISOLog -Level "WARN" -Message "Could not read the free space for $Destination; continuing without the check."
+        return
+    }
+
+    $contentBytes = [int64](Get-ChildItem -LiteralPath $Source -File -Recurse -Force -ErrorAction Stop | Measure-Object -Property Length -Sum).Sum
+    $requiredBytes = $contentBytes + 1GB
+    $freeBytes = [int64]$volume.SizeRemaining
+    $requiredGB = [math]::Round($requiredBytes / 1GB, 2)
+    $freeGB = [math]::Round($freeBytes / 1GB, 2)
+
+    Write-WinUtilISOLog "Space required for the ISO copy: $requiredGB GB. Free space for the working directory: $freeGB GB."
+
+    if ($requiredBytes -gt $freeBytes) {
+        $shortfallGB = [math]::Ceiling(($requiredBytes - $freeBytes) / 1GB * 100) / 100
+        throw "Not enough free disk space to copy the ISO to $Destination. Required: $requiredGB GB, available: $freeGB GB. Free up at least $shortfallGB GB more and try again."
+    }
+
+    if ($InjectDrivers -and $freeBytes -lt 15GB) {
+        Write-WinUtilISOLog -Level "WARN" -Message "Creating an ISO with driver injection can use up to 15 GB in total and only $freeGB GB is free. Free up space if it fails."
+    }
 }
 
 function Write-WinUtilISOLog {
@@ -408,6 +451,7 @@ function Invoke-WinUtilISOModify {
 
             $isoContents = Join-Path $workDir "iso_contents"
             New-Item -ItemType Directory -Path $isoContents -Force | Out-Null
+            Assert-WinUtilISOFreeSpace -Source "$DriveLetter\" -Destination $isoContents -InjectDrivers:$InjectDrivers
             Step-WinUtilJob -Status "Copying ISO contents..." -Percent 10
 
             Write-WinUtilISOLog "Copying ISO contents from $DriveLetter to $isoContents..."
