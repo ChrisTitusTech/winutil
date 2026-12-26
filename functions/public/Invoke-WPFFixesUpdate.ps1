@@ -190,11 +190,18 @@ function Invoke-WPFFixesUpdate {
     # Force Windows Update to check for updates
     Write-Progress -Id 0 -Activity "Repairing Windows Update" -Status "Forcing discovery..." -PercentComplete 95
     Write-Progress -Id 10 -ParentId 0 -Activity "Forcing discovery" -Status "Forcing discovery..." -PercentComplete 0
+    # AutoUpdate.DetectNow() and wuauclt /detectnow return without scanning on Windows 11, so run the search itself.
+    # The network reset above can break it until the restart, which is why a failure is only a warning.
     try {
-        (New-Object -ComObject Microsoft.Update.AutoUpdate).DetectNow()
+        $searchResult = (New-Object -ComObject Microsoft.Update.Session).CreateUpdateSearcher().Search("IsInstalled=0")
+        # 2 = succeeded, 3 = succeeded with errors
+        if ($searchResult.ResultCode -notin 2, 3) {
+            throw "the search ended with result code $($searchResult.ResultCode)"
+        }
+        Write-WinUtilLog -Component "Updates" -Message "Windows Update check completed, $($searchResult.Updates.Count) update(s) available."
     } catch {
-        Write-WinUtilLog -Level "ERROR" -Component "Updates" -Message "Failed to create Windows Update COM object: $_"
-        Write-Warning "Failed to create Windows Update COM object: $_"
+        Write-WinUtilLog -Level "WARN" -Component "Updates" -Message "Windows Update could not check for updates: $_"
+        Write-Warning "Windows Update could not check for updates. Restart your computer, then check again in Settings."
     }
     Write-Progress -Id 10 -ParentId 0 -Activity "Forcing discovery" -Status "Completed" -PercentComplete 100
     Write-Progress -Id 0 -Activity "Repairing Windows Update" -Status "Completed" -PercentComplete 100
