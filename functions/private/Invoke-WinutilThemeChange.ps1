@@ -52,7 +52,7 @@ function Invoke-WinutilThemeChange {
                 The value to assign to the resource property (e.g., "#FFFFFF" for a color).
 
             .PARAMETER Type
-                The type of the resource, such as "ColorBrush", "CornerRadius", "GridLength", or "FontFamily".
+                The type of the resource, such as "ColorBrush", "CornerRadius", or "FontFamily".
             #>
             param($Name, $Value, $Type)
             try {
@@ -68,7 +68,6 @@ function Invoke-WinutilThemeChange {
                         [Windows.Media.Color]::FromRgb($r, $g, $b)
                     }
                     "CornerRadius" { [System.Windows.CornerRadius]::new($Value) }
-                    "GridLength" { [System.Windows.GridLength]::new($Value) }
                     "Thickness" {
                         # Parse the Thickness value (supports 1, 2, or 4 inputs)
                         $values = $Value -split ","
@@ -103,10 +102,6 @@ function Invoke-WinutilThemeChange {
             # Apply corner radius properties
             elseif ($themeProperty.Name -like "*Radius*") {
                 Set-ThemeResourceProperty -Name $themeProperty.Name -Value $themeProperty.Value -Type "CornerRadius"
-            }
-            # Apply row height properties
-            elseif ($themeProperty.Name -like "*RowHeight*") {
-                Set-ThemeResourceProperty -Name $themeProperty.Name -Value $themeProperty.Value -Type "GridLength"
             }
             # Apply thickness or margin properties
             elseif (($themeProperty.Name -like "*Thickness*") -or ($themeProperty.Name -like "*margin")) {
