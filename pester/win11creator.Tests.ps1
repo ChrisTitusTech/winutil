@@ -349,7 +349,26 @@ Describe "Win11 Creator setup media" {
         { Invoke-WinUtilRobocopy -Source "F:" -Destination "C:\work" -Arguments @("/E") } |
             Should -Throw "*exit code 8*"
 
-        $script:robocopyArgs | Should -Be @("F:", "C:\work", "/E", "/R:3", "/W:1")
+        $script:robocopyArgs | Should -Be @("F:", "C:\work", "/E", "/R:3", "/W:1", "/NP")
+    }
+
+    It "treats robocopy exit code <Code> as <Outcome>" -ForEach @(
+        @{ Code = -1073741819; Outcome = "a failure" }
+        @{ Code = -1; Outcome = "a failure" }
+        @{ Code = 0; Outcome = "success" }
+        @{ Code = 7; Outcome = "success" }
+        @{ Code = 8; Outcome = "a failure" }
+    ) {
+        . ([scriptblock]::Create((Get-WinUtilFunctionText -Path $script:isoWorkflowPath -FunctionName "Invoke-WinUtilRobocopy")))
+        function Write-WinUtilISOLog { }
+        function robocopy { $global:LASTEXITCODE = $Code }
+
+        $copy = { Invoke-WinUtilRobocopy -Source "F:" -Destination "C:\work" }
+        if ($Outcome -eq "success") {
+            $copy | Should -Not -Throw
+        } else {
+            $copy | Should -Throw "*exit code $Code*"
+        }
     }
 
     Context "ISO working directory free space" {

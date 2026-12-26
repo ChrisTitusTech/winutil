@@ -7,7 +7,7 @@ function Invoke-WinUtilRobocopy {
             robocopy reports through its exit code rather than by throwing, and codes below 8
             are success: 1 means files were copied, 3 means copied plus extras. 8 and above mean
             at least one file did not make it, which produces media that looks complete and does
-            not boot.
+            not boot. A negative code means robocopy crashed or was killed partway through.
 
             Retries are bounded because robocopy's defaults (1,000,000 retries, 30 seconds apart)
             turn a full disk into a copy that never returns, so the exit code is never seen.
@@ -18,10 +18,10 @@ function Invoke-WinUtilRobocopy {
         [string[]]$Arguments = @()
     )
 
-    & robocopy $Source $Destination @Arguments /R:3 /W:1
+    & robocopy $Source $Destination @Arguments /R:3 /W:1 /NP
     $code = $LASTEXITCODE
 
-    if ($code -ge 8) {
+    if ($code -lt 0 -or $code -ge 8) {
         throw "robocopy could not copy every file from $Source to $Destination (exit code $code)."
     }
 
