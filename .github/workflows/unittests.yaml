@@ -11,30 +11,25 @@ jobs:
   lint:
     name: PS Script Analyzer
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1/2, 2/2]
     steps:
     - uses: actions/checkout@v7
       with:
         persist-credentials: false
-    - name: Test discussion closing
-      run: node --test .github/tests/close-discussion.test.cjs
-    - name: Install PSScriptAnalyzer
-      run: |
-        Set-PSRepository -Name PSGallery -InstallationPolicy Trusted
-        Install-Module -Name PSScriptAnalyzer -RequiredVersion 1.20.0 -Scope CurrentUser -Force
-        Import-Module PSScriptAnalyzer -RequiredVersion 1.20.0 -Force
-        Get-Module PSScriptAnalyzer | Select-Object Name, Version, Path
-      shell: pwsh
+    - name: Test workflow scripts
+      run: node --test .github/tests/*.test.cjs
     - name: Run PSScriptAnalyzer
-      run: |
-        $results = Invoke-ScriptAnalyzer -Path . -Settings ./lint/PSScriptAnalyser.ps1 -Recurse
-        if ($results) {
-            $results | Format-Table -AutoSize | Out-String -Width 4096 | Write-Host
-        } else {
-            Write-Host "PSScriptAnalyzer found no diagnostics."
-        }
+      run: ./.github/scripts/Invoke-ScriptAnalyzerShard.ps1 ${{ matrix.shard }}
       shell: pwsh
   test:
     runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1/4, 2/4, 3/4, 4/4]
 
     steps:
     - name: Checkout code
@@ -42,23 +37,8 @@ jobs:
       with:
         persist-credentials: false
 
-    - name: Test PR labeling
-      run: node --test .github/tests/label-pr.test.cjs
-
-    - name: Install Pester
-      run: |
-        Set-ExecutionPolicy -ExecutionPolicy Bypass -Scope Process
-        Install-Module -Name Pester -RequiredVersion 6.2.0 -Force -SkipPublisherCheck -AllowClobber
-        Import-Module Pester -RequiredVersion 6.2.0 -Force
-        Get-Module Pester | Select-Object Name, Version, Path
-      shell: pwsh
-
     - name: Run Pester tests
-      run: |
-        Set-ExecutionPolicy -ExecutionPolicy Bypass -Scope Process
-        Import-Module Pester -RequiredVersion 6.2.0 -Force
-        Invoke-Pester -Path 'pester/*.Tests.ps1' -Output Detailed -CI
-
+      run: ./.github/scripts/Invoke-PesterShard.ps1 ${{ matrix.shard }}
       shell: pwsh
       env:
         TEMP: ${{ runner.temp }}
