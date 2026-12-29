@@ -309,6 +309,35 @@ Describe "Tweaks config" {
         $undo | Should -Match "StartType -eq 'Automatic'"
     }
 
+    It "removes the duplicate drives delegate folder and puts it back on undo" -TestCases $testCase {
+        param([string]$Path)
+
+        $tweaks = Get-Content -Path $Path -Raw | ConvertFrom-Json
+        $tweak = $tweaks.WPFTweaksRemoveDuplicateDrives
+
+        $tweak | Should -Not -BeNullOrEmpty
+        $tweak.category | Should -Be "z__Advanced Tweaks - CAUTION"
+
+        # Both registry views carry the delegate folder that lists removable drives twice (#5306)
+        $nativeKey = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\Desktop\NameSpace\DelegateFolders\{F5FB2C77-0E2F-4A16-A381-3E560C68BC83}'
+        $wowParent = 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Explorer\Desktop\NameSpace\DelegateFolders'
+        $wowKey = "$wowParent\{F5FB2C77-0E2F-4A16-A381-3E560C68BC83}"
+        $invoke = @($tweak.InvokeScript) -join "`n"
+        $undo = @($tweak.UndoScript) -join "`n"
+        $invoke | Should -Match ([regex]::Escape($nativeKey))
+        $invoke | Should -Match ([regex]::Escape($wowKey))
+        $invoke | Should -Match ([regex]::Escape('Remove-Item -LiteralPath $key'))
+
+        # Undo restores the value Windows ships with, and only creates the 32-bit view where it exists
+        $undo | Should -Match ([regex]::Escape($nativeKey))
+        $undo | Should -Match ([regex]::Escape($wowKey))
+        $undo | Should -Match ([regex]::Escape("Test-Path -LiteralPath `"$wowParent`""))
+        $undo | Should -Match ([regex]::Escape('-Name "(default)" -Value "Removable Drives"'))
+
+        { [scriptblock]::Create($invoke) } | Should -Not -Throw
+        { [scriptblock]::Create($undo) } | Should -Not -Throw
+    }
+
     It "keeps the location service disabled" -TestCases $testCase {
         param([string]$Path)
 
