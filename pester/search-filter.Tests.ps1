@@ -343,6 +343,44 @@ namespace Windows.Controls
     }
 }
 
+Describe "Search controls when switching tabs" {
+    BeforeAll {
+        . (Join-Path $script:repoRoot "functions\private\Get-WinUtilVariables.ps1")
+        . (Join-Path $script:repoRoot "functions\private\Initialize-WinUtilTabContent.ps1")
+        . (Join-Path $script:repoRoot "functions\private\Measure-WinUtilStep.ps1")
+        . (Join-Path $script:repoRoot "functions\public\Invoke-WPFTab.ps1")
+    }
+
+    AfterEach {
+        Remove-WinUtilSearchGlobals
+    }
+
+    It "restores the search controls for '<Query>' after visiting Config" -TestCases @(
+        @{ Query = "Firefox"; Icon = "Collapsed"; Clear = "Visible" }
+        @{ Query = ""; Icon = "Visible"; Clear = "Collapsed" }
+    ) {
+        param($Query, $Icon, $Clear)
+
+        New-WinUtilAppSearchContext -Categories @()
+        $sync.InitializedTabs = @{ Install = $true; Config = $true }
+        $sync.WPFTabNav = @{ Items = @(@{ Header = "Install" }, @{ Header = "Tweaks" }, @{ Header = "Config" }) }
+        $sync.SearchBar = @{ Text = $Query; Visibility = "Visible" }
+        $sync.SearchBarIcon = @{ Visibility = $Icon }
+        $sync.SearchBarClearButton = @{ Visibility = $Clear }
+
+        Invoke-WPFTab "WPFTab3BT"
+        $sync.SearchBar.Visibility | Should -Be "Collapsed"
+        $sync.SearchBarIcon.Visibility | Should -Be "Collapsed"
+        $sync.SearchBarClearButton.Visibility | Should -Be "Collapsed"
+
+        Invoke-WPFTab "WPFTab1BT"
+        $sync.SearchBar.Text | Should -Be $Query
+        $sync.SearchBar.Visibility | Should -Be "Visible"
+        $sync.SearchBarIcon.Visibility | Should -Be $Icon
+        $sync.SearchBarClearButton.Visibility | Should -Be $Clear
+    }
+}
+
 Describe "Find-AppsByNameOrDescription" {
     AfterEach {
         Remove-WinUtilSearchGlobals

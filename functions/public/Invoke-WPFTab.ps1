@@ -52,15 +52,11 @@ function Invoke-WPFTab {
     }
 
     Measure-WinUtilStep -Scope "Tab" -Name "$ClickedTab search bar" -ScriptBlock {
-        # Show search bar in Install, Tweaks, and AppX tabs
-        $searchIcon = ($sync.Form.FindName("SearchBar").Parent.Children | Where-Object { $_ -is [System.Windows.Controls.TextBlock] -and $_.Text -eq [char]0xE721 })[0]
-        if ($tabNumber -eq 0 -or $tabNumber -eq 1 -or $tabNumber -eq 5) {
-            $sync.SearchBar.Visibility = "Visible"
-            if ($searchIcon) { $searchIcon.Visibility = "Visible" }
-        } else {
-            $sync.SearchBar.Visibility = "Collapsed"
-            if ($searchIcon) { $searchIcon.Visibility = "Collapsed" }
-            $sync.SearchBarClearButton.Visibility = "Collapsed"
-        }
+        # Switching tabs keeps the query, so TextChanged won't restore the clear button.
+        $showSearch = $sync.currentTab -in @("Install", "Tweaks", "AppX")
+        $hasText = $sync.SearchBar.Text -ne ""
+        $sync.SearchBar.Visibility = if ($showSearch) { "Visible" } else { "Collapsed" }
+        $sync.SearchBarIcon.Visibility = if ($showSearch -and -not $hasText) { "Visible" } else { "Collapsed" }
+        $sync.SearchBarClearButton.Visibility = if ($showSearch -and $hasText) { "Visible" } else { "Collapsed" }
     }
 }
