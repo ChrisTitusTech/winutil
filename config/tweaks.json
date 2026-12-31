@@ -857,6 +857,45 @@
     ],
     "link": "https://winutil.christitus.com/code-reference/tweaks/z--advanced-tweaks---caution/removehomeandgallery"
   },
+  "WPFTweaksRemoveDuplicateDrives": {
+    "Content": "File Explorer Duplicate Drives - Remove",
+    "Description": "Stops File Explorer from listing removable drives a second time below This PC in the navigation pane. Open File Explorer windows show the change once they are reopened.",
+    "category": "z__Advanced Tweaks - CAUTION",
+    "panel": "1",
+    "InvokeScript": [
+      "
+      # Removable drives are listed again as top-level nodes through this delegate folder
+      $keys = @(
+        \"HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Desktop\\NameSpace\\DelegateFolders\\{F5FB2C77-0E2F-4A16-A381-3E560C68BC83}\",
+        \"HKLM:\\SOFTWARE\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Desktop\\NameSpace\\DelegateFolders\\{F5FB2C77-0E2F-4A16-A381-3E560C68BC83}\"
+      )
+      foreach ($key in $keys) {
+        if (Test-Path -LiteralPath $key) {
+          Remove-Item -LiteralPath $key -Recurse -Force -ErrorAction Stop
+        }
+      }
+      "
+    ],
+    "UndoScript": [
+      "
+      # Put back the delegate folder with the default value Windows ships with
+      $keys = @(
+        \"HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Desktop\\NameSpace\\DelegateFolders\\{F5FB2C77-0E2F-4A16-A381-3E560C68BC83}\"
+      )
+      # The 32-bit view only exists on 64-bit Windows
+      if (Test-Path -LiteralPath \"HKLM:\\SOFTWARE\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Desktop\\NameSpace\\DelegateFolders\") {
+        $keys += \"HKLM:\\SOFTWARE\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Desktop\\NameSpace\\DelegateFolders\\{F5FB2C77-0E2F-4A16-A381-3E560C68BC83}\"
+      }
+      foreach ($key in $keys) {
+        if (!(Test-Path -LiteralPath $key)) {
+          New-Item -Path $key -Force -ErrorAction Stop | Out-Null
+        }
+        Set-ItemProperty -LiteralPath $key -Name \"(default)\" -Value \"Removable Drives\" -ErrorAction Stop
+      }
+      "
+    ],
+    "link": "https://winutil.christitus.com/code-reference/tweaks/z--advanced-tweaks---caution/removeduplicatedrives"
+  },
   "WPFTweaksDisplay": {
     "Content": "Visual Effects - Set to Best Performance",
     "Description": "Sets the system preferences to performance. You can do this manually with sysdm.cpl as well.",
