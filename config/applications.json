@@ -747,15 +747,6 @@
         "winget": "ItchIo.Itch",
         "foss": true
     },
-    "itunes": {
-        "category": "Multimedia Tools",
-        "choco": "itunes",
-        "content": "iTunes",
-        "description": "iTunes is a media player, media library, and online radio broadcaster application developed by Apple Inc.",
-        "link": "https://www.apple.com/itunes/",
-        "winget": "Apple.iTunes",
-        "foss": false
-    },
     "java8": {
         "category": "Development",
         "choco": "corretto8jdk",
