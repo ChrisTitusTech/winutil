@@ -1145,7 +1145,7 @@ Describe "Win11 Creator setup media" {
             'Get-Command winget',
             '$env:ProgramFiles\WinGet\Packages',
             '$env:ProgramFiles\WinGet\Links\oscdimg.exe',
-            'install -e --id Microsoft.OSCDIMG --accept-package-agreements --accept-source-agreements',
+            'install -e --id Microsoft.OSCDIMG --accept-package-agreements --accept-source-agreements --scope machine',
             'oscdimg.exe still not found after install attempt.',
             'oscdimg Not Found'
         )) {
@@ -1164,6 +1164,37 @@ Describe "Win11 Creator setup media" {
         $exportDialogIndex | Should -BeGreaterThan $exportOscdimgIndex
         $exportRunIndex | Should -BeGreaterThan $exportDialogIndex
         $script:exportFunction | Should -Match ([regex]::Escape('return'))
+    }
+
+    It "installs Microsoft.OSCDIMG with machine scope via winget when missing" {
+        $script:findCalls = 0
+        $script:wingetArgs = $null
+        $expectedPath = 'C:\Program Files\WinGet\Links\oscdimg.exe'
+
+        . $script:isoWorkflowPath
+        function Install-WinUtilWinget { }
+        function Invoke-WinUtilTestWinget {
+            $script:wingetArgs = $args
+            return 'Successfully installed'
+        }
+
+        $mockWinget = Microsoft.PowerShell.Core\Get-Command -Name 'Invoke-WinUtilTestWinget'
+
+        Mock Find-WinUtilOscdimg {
+            $script:findCalls++
+            if ($script:findCalls -eq 1) { return $null }
+            return $expectedPath
+        }
+        Mock Install-WinUtilWinget { }
+        Mock Write-WinUtilISOLog { }
+        Mock Get-Command { return $mockWinget } -ParameterFilter { $Name -eq 'winget' }
+
+        $result = Get-WinUtilOscdimgPath
+
+        $result | Should -Be $expectedPath
+        $script:findCalls | Should -Be 2
+        ($script:wingetArgs -join ' ') | Should -Be 'install -e --id Microsoft.OSCDIMG --accept-package-agreements --accept-source-agreements --scope machine'
+        Should -Invoke Install-WinUtilWinget -Times 1 -Exactly
     }
 
     Context "FirstLogon update service restoration" {
