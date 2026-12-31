@@ -41,7 +41,6 @@ function Invoke-WinUtilFontScaling {
         "SearchBarClearButtonFontSize",
         "CustomDialogFontSize",
         "CustomDialogFontSizeHeader",
-        "ConfigUpdateButtonFontSize",
         # Buttons and UI
         "CheckBoxBulletDecoratorSize",
         "ButtonWidth",
@@ -50,7 +49,6 @@ function Invoke-WinUtilFontScaling {
         "TabButtonHeight",
         "IconButtonSize",
         "AppEntryWidth",
-        "SearchBarWidth",
         "SearchBarHeight",
         "CustomDialogWidth",
         "CustomDialogHeight",

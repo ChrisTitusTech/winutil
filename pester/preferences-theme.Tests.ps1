@@ -5,7 +5,7 @@
 BeforeAll {
     $script:repoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 
-    # Theme application sets Thickness, CornerRadius and GridLength resources, so the real WPF
+    # Theme application sets Thickness and CornerRadius resources, so the real WPF
     # types have to be loaded here rather than left to whichever other test file happened to
     # load them first
     Add-Type -AssemblyName PresentationFramework
@@ -71,21 +71,6 @@ namespace System.Windows
         public double Value { get; private set; }
 
         public CornerRadius(double value)
-        {
-            Value = value;
-        }
-
-        public override string ToString()
-        {
-            return Value.ToString();
-        }
-    }
-
-    public class GridLength
-    {
-        public double Value { get; private set; }
-
-        public GridLength(double value)
         {
             Value = value;
         }
@@ -253,9 +238,6 @@ Describe "Theme configuration" {
                 }
                 elseif (($property.Name -like "*Thickness" -or $property.Name -like "*Margin") -and [string]$property.Value -notmatch '^\d+(\.\d+)?(,\d+(\.\d+)?){0,3}$') {
                     $invalidEntries.Add("$themeName.$($property.Name) should be one, two, or four numeric values")
-                }
-                elseif ($property.Name -like "*RowHeight*" -and [string]$property.Value -notmatch '^\d+(\.\d+)?$') {
-                    $invalidEntries.Add("$themeName.$($property.Name) should be numeric")
                 }
             }
         }
