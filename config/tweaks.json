@@ -2009,9 +2009,9 @@
       {
         "Path": "HKCU:\\Control Panel\\Accessibility\\StickyKeys",
         "Name": "Flags",
-        "Value": "506",
-        "Type": "DWord",
-        "OriginalValue": "58",
+        "Value": "510",
+        "Type": "String",
+        "OriginalValue": "506",
         "DefaultState": "true"
       }
     ],
