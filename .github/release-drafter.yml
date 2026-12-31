@@ -23,26 +23,6 @@ template: |
   $CHANGES
 
 change-title-escapes: '\<*_&"'''
-autolabeler:
-  - label: 'documentation'
-    files:
-      - '*.md'
-    branch:
-      - '/docs{0,1}\/.+/'
-  - label: 'bug'
-    branch:
-      - '/fix\/.+/'
-    title:
-      - '/fix/i'
-  - label: 'new feature'
-    branch:
-      - '/feature\/.+/'
-    body:
-      - '/[A-Z]+-[0-9]+/'
-  - label: 'documentation'
-    files:
-      - '**/*.md'
-      - 'docs/**/*'
 replacers:
   - search: /"/g
     replace: ''
