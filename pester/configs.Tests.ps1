@@ -792,7 +792,7 @@ Describe "UI-rendered config entries" {
     It "contains required tweak fields and valid action metadata" {
         $tweaks = Get-WinUtilConfigObject -Name "tweaks"
         $requiredFields = @("Content", "category", "panel", "link")
-        $allowedTypes = @("Button", "Combobox", "Toggle", "ToggleButton")
+        $allowedTypes = @("Button", "Combobox", "Toggle")
         $allowedServiceStartupTypes = @("Automatic", "AutomaticDelayedStart", "Disabled", "Manual")
         $supportedButtons = Get-WinUtilButtonSwitchNames
         $invalidEntries = New-Object System.Collections.Generic.List[string]
