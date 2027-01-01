@@ -2,6 +2,7 @@ BeforeAll {
     Add-Type -AssemblyName PresentationFramework
     . "$PSScriptRoot/../functions/public/Initialize-WPFUI.ps1"
     . "$PSScriptRoot/../functions/private/Add-SelectedAppsMenuItem.ps1"
+    . "$PSScriptRoot/../functions/public/Invoke-WPFSelectedCheckboxesUpdate.ps1"
     function Invoke-WPFUIElements {}
 }
 
@@ -37,5 +38,43 @@ Describe 'Selected Apps popup' {
         ($top + $remove.ActualHeight) | Should -BeLessOrEqual ($scroll.ViewportHeight + 0.01)
         $remove.RaiseEvent([Windows.RoutedEventArgs]::new([Windows.Controls.Button]::ClickEvent))
         $sync.WPFInstallTest50.IsChecked | Should -BeFalse
+    }
+
+    It 'keeps focus on the next button, the preceding button or the empty list after removal' {
+        $sync = @{
+            configs = @{ appnavigation = @{}; applicationsHashtable = @{} }
+            Form = [Windows.Controls.Grid]::new()
+            WPFselectedAppsButton = [Windows.Controls.Button]::new()
+            selectedApps = [Collections.Generic.List[string]]::new()
+        }
+        Initialize-WPFUI -TargetGridName 'appscategory'
+        # Use a logical focus scope to test the click handler without showing a window.
+        $border = $sync.selectedAppsPopup.Child
+        [Windows.Input.FocusManager]::SetIsFocusScope($border, $true)
+        $sync.selectedAppsPopup = @{ IsOpen = $true }
+        foreach ($key in 'WPFInstallA', 'WPFInstallB', 'WPFInstallC') {
+            $sync.configs.applicationsHashtable[$key] = @{ Content = $key }
+            $sync[$key] = [Windows.Controls.CheckBox]::new()
+            $sync[$key].Tag = $key
+            $sync[$key].IsChecked = $true
+            $sync[$key].Add_Unchecked({ Invoke-WPFSelectedCheckboxesUpdate Remove $this.Tag })
+            $null = Invoke-WPFSelectedCheckboxesUpdate Add $key
+        }
+
+        $panel = $sync.selectedAppsstackPanel
+        $click = {
+            param($index)
+            [Windows.Input.FocusManager]::SetFocusedElement($border, $null)
+            $remove = $panel.Children[$index].Children[1]
+            $remove.RaiseEvent([Windows.RoutedEventArgs]::new([Windows.Controls.Button]::ClickEvent))
+        }
+
+        & $click 1
+        [Windows.Input.FocusManager]::GetFocusedElement($border).Tag | Should -Be 'WPFInstallC'
+        & $click 1
+        [Windows.Input.FocusManager]::GetFocusedElement($border).Tag | Should -Be 'WPFInstallA'
+        & $click 0
+        $panel.Children.Count | Should -Be 0
+        [Windows.Input.FocusManager]::GetFocusedElement($border) | Should -Be $panel.Parent
     }
 }
