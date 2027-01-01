@@ -65,10 +65,12 @@ Function Invoke-WinUtilCurrentSystem {
                 continue
             }
 
+            # Start with the literal ID so Windows PowerShell can skip unrelated text. The lookbehind
+            # repeats the ID to check the padding immediately before it, from the end of the match.
             $escapedPackageId = [regex]::Escape($packageId)
-            $packagePattern = "(?im)[^\S\r\n]{2,}$escapedPackageId(?=[^\S\r\n]{2,}|$)"
+            $packagePattern = "(?im)$escapedPackageId(?<=[^\S\r\n]{2}$escapedPackageId)(?=[^\S\r\n]{2,}|$)"
             # Skip rows whose Name has combining marks or emoji: they are more characters than columns and shift the offset
-            $idColumnPattern = "(?im)(?<=^[^\r\n\p{M}\p{Cs}\p{Cf}]{$($idColumnStart - 1)}[^\S\r\n])$escapedPackageId(?=[^\S\r\n]|$)"
+            $idColumnPattern = "(?im)$escapedPackageId(?<=^[^\r\n\p{M}\p{Cs}\p{Cf}]{$($idColumnStart - 1)}[^\S\r\n]$escapedPackageId)(?=[^\S\r\n]|$)"
             if ($installedProgramText -match $packagePattern -or ($idColumnStart -and $installedProgramText -match $idColumnPattern)) {
                 Write-Output $app.Key
             }
