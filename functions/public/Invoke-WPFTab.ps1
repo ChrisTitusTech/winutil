@@ -25,16 +25,16 @@ function Invoke-WPFTab {
     $tabNumber = [int]($ClickedTab -replace "WPFTab","" -replace "BT","") - 1
 
     Measure-WinUtilStep -Scope "Tab" -Name "$ClickedTab select" -ScriptBlock {
-        $filter = Get-WinUtilVariables -Type ToggleButton | Where-Object {$psitem -like "WPFTab?BT"}
-        $sync.WPFTabNav.Items[$tabNumber].IsSelected = $true
-        ($sync.GetEnumerator()).where{$psitem.Key -in $filter} | ForEach-Object {
-            if ($ClickedTab -ne $PSItem.name) {
-                $sync[$PSItem.Name].IsChecked = $false
-            } else {
-                $sync["$ClickedTab"].IsChecked = $true
+        $tabs = $sync.WPFTabNav.Items
+        $tabs[$tabNumber].IsSelected = $true
+        foreach ($tab in $tabs) {
+            # AppX has no header button, so selecting it clears all the toggles.
+            $button = $sync["$($tab.Name)BT"]
+            if ($null -ne $button -and $button.GetType() -eq [System.Windows.Controls.Primitives.ToggleButton]) {
+                $button.IsChecked = $tab.IsSelected
             }
         }
-        $sync.currentTab = $sync.WPFTabNav.Items[$tabNumber].Header
+        $sync.currentTab = $tabs[$tabNumber].Header
     }
 
     Measure-WinUtilStep -Scope "Tab" -Name "$ClickedTab content" -ScriptBlock {

@@ -48,7 +48,6 @@ winutil/
 │   └── start.ps1              # Startup logic
 ├── functions/
 │   ├── private/               # Internal helper functions
-│   │   ├── Get-WinUtilVariables.ps1
 │   │   ├── Install-WinUtilWinget.ps1
 │   │   └── ...
 │   ├── public/                # User-facing functions
@@ -107,7 +106,6 @@ The interface itself lives in `Start-WinUtilUserInterface`, not here. See [Threa
 **Purpose**: Internal helper functions not directly called by users.
 
 **Key Functions**:
-- `Get-WinUtilVariables.ps1`: Retrieves UI element references
 - `Install-WinUtilWinget.ps1`: Ensures WinGet is installed
 - `Get-WinUtilCheckBoxes.ps1`: Gets checkbox states
 - `Invoke-WinUtilCurrentSystem.ps1`: Gets system information
