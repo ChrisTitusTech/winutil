@@ -41,7 +41,20 @@ function Add-SelectedAppsMenuItem {
     $selectedAppRemoveButton.Add_MouseEnter({ $this.Foreground = "Red" })
     $selectedAppRemoveButton.Add_MouseLeave({ $this.SetResourceReference([Windows.Controls.Control]::ForegroundProperty, "MainForegroundColor") })
     $selectedAppRemoveButton.Add_Click({
-            $sync.($this.Tag).isChecked = $false # On click of the remove button, we only have to uncheck the corresponding checkbox. This will kick off all necessary changes to update the UI
+        # Unchecking rebuilds the list, including the button that currently has focus.
+        $panel = $sync.selectedAppsstackPanel
+        $index = $panel.Children.IndexOf($this.Parent)
+        $sync.($this.Tag).IsChecked = $false
+
+        if ($sync.selectedAppsPopup.IsOpen -and $index -ge 0) {
+            if ($panel.Children.Count -eq 0) {
+                [void]$panel.Parent.Focus()
+            } else {
+                $panel.UpdateLayout()
+                $next = $panel.Children[[Math]::Min($index, $panel.Children.Count - 1)]
+                [void]$next.Children[1].Focus()
+            }
+        }
     })
     [System.Windows.Controls.Grid]::SetColumn($selectedAppRemoveButton, 1)
     $selectedAppGrid.Children.Add($selectedAppRemoveButton)
