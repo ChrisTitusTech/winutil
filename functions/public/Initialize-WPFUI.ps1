@@ -37,7 +37,11 @@ function Initialize-WPFUI {
 
             # Give keyboard navigation to the popup so Tab brings each remove button into view.
             $selectedAppsScroll.Add_Loaded({ [void]$this.Focus() })
-            $selectedAppsScroll.Add_KeyDown({
+            $selectedAppsScroll.Add_PreviewKeyDown({
+                # Holding Enter must not remove the next row when focus moves to it.
+                if ($_.Key -eq "Enter" -and $_.IsRepeat) {
+                    $_.Handled = $true
+                }
                 if ($_.Key -eq "Escape") {
                     $_.Handled = $true
                     $sync.selectedAppsPopup.IsOpen = $false
