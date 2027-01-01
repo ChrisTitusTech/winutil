@@ -4,9 +4,9 @@ BeforeAll {
     . (Join-Path $script:repoRoot 'functions/private/Measure-WinUtilStep.ps1')
     . (Join-Path $script:repoRoot 'functions/public/Invoke-WPFTab.ps1')
 
-    function Initialize-WinUtilTabContent { param($TabName, [switch]$Yield) }
-    function Find-AppsByNameOrDescription { param($SearchString, $Categories) }
-    function Find-TweaksByNameOrDescription { param($SearchString) }
+    function Initialize-WinUtilTabContent {}
+    function Find-AppsByNameOrDescription {}
+    function Find-TweaksByNameOrDescription {}
 }
 
 Describe 'Invoke-WPFTab' {
