@@ -24,11 +24,24 @@ function Invoke-WPFSelectedCheckboxesUpdate ($type, $checkboxName) {
         }
     }
 
-    if ($listName -eq "selectedApps" -and $selectionChanged) {
+    if ($listName -eq "selectedApps" -and $selectionChanged -and $sync.selectedAppsstackPanel) {
         $sync.WPFselectedAppsButton.Content = "Selected Apps: $($sync.selectedApps.Count)"
-        $sync.selectedAppsstackPanel.Children.Clear()
-        $sync.selectedApps | Sort-Object | ForEach-Object {
-            Add-SelectedAppsMenuItem -name $sync.configs.applicationsHashtable.$_.Content -key $_
+
+        # A reset can leave rows in import order. Reuse them by key, then display them in sorted order.
+        $children = $sync.selectedAppsstackPanel.Children
+        $rows = [hashtable]::new([StringComparer]::Ordinal)
+        foreach ($row in $children) {
+            $rows[$row.Tag] = $row
+        }
+
+        $children.Clear()
+        foreach ($key in ($sync.selectedApps | Sort-Object)) {
+            if ($rows.ContainsKey($key)) {
+                [void]$children.Add($rows[$key])
+                $rows.Remove($key)
+            } else {
+                Add-SelectedAppsMenuItem -name $sync.configs.applicationsHashtable.$key.Content -key $key
+            }
         }
     }
 }
