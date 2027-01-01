@@ -14,6 +14,7 @@ function Add-SelectedAppsMenuItem {
     param ([string]$name, [string]$key)
 
     $selectedAppGrid = New-Object Windows.Controls.Grid
+    $selectedAppGrid.Tag = $key
 
     $selectedAppGrid.ColumnDefinitions.Add((New-Object System.Windows.Controls.ColumnDefinition -Property @{Width = "*"}))
     $selectedAppGrid.ColumnDefinitions.Add((New-Object System.Windows.Controls.ColumnDefinition -Property @{Width = "30"}))
