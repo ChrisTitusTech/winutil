@@ -344,6 +344,41 @@ Describe "Invoke-WinUtilCurrentSystem installed apps" {
         $result | Should -Be @("WPFInstallOther")
     }
 
+    It "checks every candidate row and emits each matching catalog key once in catalog order" {
+        $script:sync.configs.applicationsHashtable = [ordered]@{
+            WPFInstallEditor = @{ winget = "Dependency;Notepad++.Notepad++" }
+            WPFInstallPrefix = @{ winget = "Git" }
+            WPFInstallGit = @{ winget = "Git.Git" }
+            WPFInstallAlias = @{ winget = "GiT.GiT" }
+        }
+        Mock winget {
+            $global:LASTEXITCODE = 0
+            @(
+                "Git.Git Tools  Other.App  1.0",
+                "Git  git.git  2.0",
+                "Git  Git.Git  2.1",
+                "Editor  Notepad++.Notepad++"
+            )
+        }
+
+        @(Invoke-WinUtilCurrentSystem -CheckBox "winget") | Should -Be @("WPFInstallEditor", "WPFInstallGit", "WPFInstallAlias")
+    }
+
+    It "requires padding on both sides when the ID is off the header column" {
+        Mock winget {
+            $global:LASTEXITCODE = 0
+            @(
+                "Name     Id           Version",
+                "-----------------------------",
+                "Short Git.Git  2.0",
+                "Shifted name  Git.Git 2.0",
+                "Store  9NT1R1C2HH7J  1.0"
+            )
+        }
+
+        @(Invoke-WinUtilCurrentSystem -CheckBox "winget") | Should -Be @("WPFInstallChatGPT")
+    }
+
     It "fails promptly when Winget cannot list applications" {
         Mock winget {
             $global:LASTEXITCODE = 1
