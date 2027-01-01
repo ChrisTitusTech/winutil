@@ -2,7 +2,7 @@ BeforeAll {
     Add-Type -AssemblyName PresentationFramework
     . "$PSScriptRoot/../functions/public/Initialize-WPFUI.ps1"
     . "$PSScriptRoot/../functions/private/Add-SelectedAppsMenuItem.ps1"
-    function Invoke-WPFUIElements { param($configVariable, $targetGridName, $columncount) }
+    function Invoke-WPFUIElements {}
 }
 
 Describe 'Selected Apps popup' {
